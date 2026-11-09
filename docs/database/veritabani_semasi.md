@@ -36,7 +36,7 @@ Her veri türü kendisine en uygun depoda tutulur. Bu doküman yalnızca **Postg
 | İlke | Şemada nasıl uygulandı? | İster |
 |---|---|---|
 | **Kişisel veri şifreli** | E-posta ve telefon `bytea` olarak AES-256-GCM ile şifreli tutulur. Girişte arama için ayrıca HMAC özeti (`email_hash`, `phone_hash`) vardır. Böylece veritabanı sızsa bile adresler okunamaz. | NFR-017 |
-| **Şifre ve kodlar açık değil** | `password_hash` (Argon2id), `code_hash`, `refresh_token_hash` | NFR-009, NFR-011 |
+| **Şifre ve kodlar açık değil** | `password_hash` (bcrypt), `code_hash`, `refresh_token_hash` | NFR-009, NFR-011 |
 | **Veri minimizasyonu** | Kullanıcıdan sadece ad, e-posta, telefon, şifre. TC kimlik, adres, banka bilgisi kolonu yok. | NFR-016 |
 | **Geleceği görme yok** | Makro değerler `released_at` (yayın anı) ile, endeks bileşimi tarih aralığıyla tutulur. Model t gününde sadece o ana kadar bilinenleri sorgulayabilir. | NFR-027, NFR-028, FR-106 |
 | **Veri üzerine yazılmaz** | Fiyat ve makro verilerde `version`; düzeltme yeni satır olarak eklenir, `is_current` en güncelini gösterir. | NFR-024 |
@@ -162,7 +162,7 @@ Uygulama kullanıcısı. E-posta ve telefon şifreli saklanır; arama için ayr�
 | `email_hash` | bytea | UNIQUE · zorunlu | Normalize e-postanın HMAC-SHA256 özeti; girişte arama ve tekillik için (FR-001) |
 | `phone_enc` | bytea | zorunlu | Telefon, şifreli (NFR-017) |
 | `phone_hash` | bytea | UNIQUE · zorunlu | Telefonun HMAC özeti (FR-001) |
-| `password_hash` | text | zorunlu | Argon2id özeti; açık şifre asla saklanmaz (NFR-009) |
+| `password_hash` | text | zorunlu | bcrypt özeti; açık şifre asla saklanmaz (NFR-009) |
 | `email_verified_at` | timestamptz |  | E-posta doğrulama zamanı; boşsa hesap aktif değil (FR-003) |
 | `phone_verified_at` | timestamptz |  | Telefon doğrulama zamanı; sonradan da yapılabilir (FR-004) |
 | `role` | text | zorunlu · varsayılan `'user'` · `user,admin` | Yetki rolü (FR-120, NFR-012) |

@@ -1,6 +1,6 @@
 # Fonksiyonel İsterler (FR)
 
-> **Proje:** PortföyAI · **Sürüm:** 1.1 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
+> **Proje:** PortföyAI · **Sürüm:** 1.2 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
 
 Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullanım durumundan alır. Kabul kriterleri, 9. haftadaki testlerin temelini oluşturur.
 
@@ -95,8 +95,8 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-130 | Kullanıcı öneriyi reddedebilmeli ve isteğe bağlı bir sebep seçebilmelidir (Riskli buldum / Maliyet yüksek / Farklı düşünüyorum / Diğer). | UC-52 | 🔴 M | Reddedilen öneri karar geçmişinde "Reddedildi" etiketi ve seçilen sebeple görünür; FR-062'deki sonuç "Uygulasaydın" olarak hesaplanır. |
 | FR-131 | Her önerinin durumu kaydedilmelidir: bekliyor, uygulandı, düzenlenerek uygulandı, reddedildi veya süresi doldu. Yeni öneri üretildiğinde bekleyen öneri "süresi doldu" durumuna geçmelidir. | UC-52 | 🔴 M | Karar geçmişindeki her öneride durum etiketi görünür; aynı portföyde aynı anda en fazla bir "bekliyor" durumunda öneri bulunur. |
 | FR-132 | Her öneride en az 3 hazır soru sunulmalıdır ("Neden bu değişiklik?", "Riskim ne?", "Uygulamazsam ne olur?"). Cevaplar LLM kullanılmadan, yalnızca modelin girdileri, çıktıları ve maliyet hesabından şablonla üretilmelidir. | UC-55 | 🔴 M | Soruya dokunulunca cevap 1 saniye içinde görünür; cevaptaki her sayı veritabanındaki değerle aynıdır. |
-| FR-133 | Öneri gösterilmeden önce kullanıcıdan en çok değişen varlığın yönünü tahmin etmesi istenmelidir (▲ Artırır / – Aynı / ▼ Azaltır). Bu adım atlanabilmelidir. | UC-56 | 🟡 S | Tahmin girildikten sonra öneri açılır ve tahminin modelle uyuşup uyuşmadığı gösterilir; "Atla" seçilirse öneri doğrudan açılır. |
-| FR-134 | Tahminden 1 ay sonra kullanıcının tahmini, modelin kararı ve varlığın gerçekleşen fiyat yönü karşılaştırılmalı; kullanıcının doğru tahmin oranı gösterilmelidir. | UC-56 | 🟡 S | 1 ayı dolan her tahmin için "Sen / Model / Gerçek" karşılaştırması ve toplam doğru tahmin yüzdesi görünür. |
+| ~~FR-133~~ | ~~Öneri gösterilmeden önce kullanıcıdan en çok değişen varlığın yönünü tahmin etmesi istenmelidir (▲ Artırır / – Aynı / ▼ Azaltır). Bu adım atlanabilmelidir.~~ | UC-56 | ❌ Kapsam dışı | v1.2'de UC-56 ile birlikte kapsamdan çıkarıldı. |
+| ~~FR-134~~ | ~~Tahminden 1 ay sonra kullanıcının tahmini, modelin kararı ve varlığın gerçekleşen fiyat yönü karşılaştırılmalı; kullanıcının doğru tahmin oranı gösterilmelidir.~~ | UC-56 | ❌ Kapsam dışı | v1.2'de UC-56 ile birlikte kapsamdan çıkarıldı. |
 | FR-135 | Kullanıcı temkinli / dengeli / cesur kaydırıcısıyla günün önerisinin her risk seviyesindeki halini görebilmelidir. Bu önizleme risk profilini değiştirmemelidir. | UC-57 | ⚪ C | Kaydırıcı değiştirildiğinde ilgili profilin ağırlıkları 1 saniye içinde gösterilir; kayıtlı risk profili aynı kalır. |
 | FR-136 | Sistem her gün, her portföy için üç risk profilinin (temkinli, dengeli, cesur) önerisini üretip saklamalıdır. | UC-57 | ⚪ C | Her iş günü için portföy başına 3 öneri kaydı oluşur; üçünün ağırlık toplamı da %100'dür. |
 | FR-137 | Sistem aylık karar karnesi göstermelidir: uygulanan, reddedilen ve düzenlenen öneri sayıları, her grubun ortalama 1 aylık sonucu ve model portföyü ile kullanıcı portföyü arasındaki fark (TL). | UC-58 | 🟡 S | Karnedeki sayılar karar geçmişindeki durum kayıtlarıyla birebir uyuşur; fark TL ve yüzde olarak görünür. |
@@ -183,3 +183,7 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-124 | Admin model sürümlerini ve deney kayıtlarını (parametreler, metrikler, eğitim tarihi) görüntüleyebilmelidir. | UC-50 | 🟡 S | Her sürüm için MLflow kaydına bağlantı ve temel metrikler listelenir. |
 | FR-125 | Admin sistem durumunu görebilmelidir: son veri çekme zamanı ve sonucu, kaynak bazında hatalar ve servislerin çalışma durumu. | UC-51 | 🟡 S | Bir veri kaynağı hata verdiğinde durum ekranında kırmızı olarak görünür. |
 | FR-126 | Admin işlemleri (yeniden eğitim, geri alma) kim, ne zaman ve ne yaptı bilgisiyle denetim kaydına (audit log) yazılmalıdır. | UC-49 | 🟡 S | Her admin işlemi için tarih, admin ve işlem türünü içeren bir kayıt oluşur. |
+
+## Sürüm Notları
+
+**v1.2 (Hafta 2):** FR-133 ve FR-134 ("Öneriyi tahmin et", UC-56) kapsamdan çıkarıldı. Gerekçe [use_case.md](../diagrams/use_case.md#sürüm-notları) v2.3 notunda. İster numaraları kaymasın diye satırlar silinmedi, üstü çizildi. Ekranlarla eşleşme: [docs/mockups](../mockups/README.md).

@@ -1,6 +1,6 @@
 # Use Case Diyagramı
 
-> **Proje:** PortföyAI (mobil uygulama) · **Sürüm:** 2.2 · **Hafta:** 1
+> **Proje:** PortföyAI (mobil uygulama) · **Sürüm:** 2.3 · **Hafta:** 1 (güncelleme: Hafta 2)
 
 Bu doküman, PortföyAI sistemiyle etkileşime giren aktörleri ve her aktörün gerçekleştirdiği kullanım durumlarını gösterir. Her kullanım durumu **MoSCoW** yöntemiyle önceliklendirilmiştir.
 
@@ -106,7 +106,6 @@ flowchart TB
         UC27([UC-27<br/>Ajan katkılarını gör])
         UC52([UC-52<br/>Öneriyi reddet])
         UC55([UC-55<br/>Öneriye hazır soru sor])
-        UC56([UC-56<br/>Öneriyi tahmin et])
         UC57([UC-57<br/>Risk seviyesine göre önizle])
         UC58([UC-58<br/>Karar karnesini gör])
     end
@@ -143,7 +142,6 @@ flowchart TB
     UC25 -. extend .-> UC23
     UC52 -. extend .-> UC23
     UC55 -. extend .-> UC23
-    UC56 -. extend .-> UC23
     UC57 -. extend .-> UC23
     UC58 -. include .-> UC25
 
@@ -157,7 +155,7 @@ flowchart TB
     class U actor
     class L ext
     class UC23,UC24,UC25,UC28,UC29,UC36,UC52,UC55 must
-    class UC30,UC32,UC34,UC37,UC38,UC39,UC56,UC58 should
+    class UC30,UC32,UC34,UC37,UC38,UC39,UC58 should
     class UC26,UC27,UC31,UC33,UC35,UC57 could
 ```
 
@@ -234,7 +232,7 @@ flowchart TB
 | `tetikler` | Bir iş tamamlandığında diğerini otomatik başlatır |
 | `genelleme` | Admin, Kullanıcı'nın tüm yeteneklerine sahiptir (kalıtım) |
 
-> **Not:** Klasik UML'de aktör her kullanım durumuna ayrı ayrı bağlanır. 58 kullanım durumu olduğu için okunabilirliği artırmak amacıyla aktörler işlevsel gruplara bağlanmıştır. Bir aktörün gruba bağlı olması, o gruptaki tüm işleri yapabildiği anlamına gelir.
+> **Not:** Klasik UML'de aktör her kullanım durumuna ayrı ayrı bağlanır. 57 kullanım durumu olduğu için okunabilirliği artırmak amacıyla aktörler işlevsel gruplara bağlanmıştır. Bir aktörün gruba bağlı olması, o gruptaki tüm işleri yapabildiği anlamına gelir.
 
 ## Aktörler
 
@@ -308,7 +306,7 @@ flowchart TB
 | UC-53 | Öneriyi düzenleyerek uygula | Kullanıcı | Portföy | 🟡 Should | Uygulamadan önce ağırlıkları kaydırıcılarla değiştirme; risk ve maliyet etkisi canlı gösterilir |
 | UC-54 | Manuel al / sat işlemi yap | Kullanıcı | Portföy | 🟡 Should | Sanal portföyde öneriden bağımsız kendi işlemini yapma |
 | UC-55 | Öneriye hazır soru sor | Kullanıcı | AI Öneri | 🔴 Must | "Neden bu değişiklik?", "Riskim ne?" gibi hazır sorulara modelin verisinden şablonla cevap |
-| UC-56 | Öneriyi tahmin et | Kullanıcı | AI Öneri | 🟡 Should | "Sen ne yapardın?": öneri gösterilmeden önce yön tahmini; 1 ay sonra sonuç karşılaştırması |
+| ~~UC-56~~ | ~~Öneriyi tahmin et~~ | — | AI Öneri | ❌ Kapsam dışı | v2.3'te çıkarıldı (bkz. sürüm notları). Numara, diğer kimlikler kaymasın diye boş bırakıldı. |
 | UC-57 | Risk seviyesine göre önizle | Kullanıcı | AI Öneri | ⚪ Could | Temkinli / dengeli / cesur kaydırıcısıyla önerinin nasıl değiştiğini görme |
 | UC-58 | Karar karnesini gör | Kullanıcı | AI Öneri | 🟡 Should | Aylık uygulanan, reddedilen ve düzenlenen önerilerin sonuçları; model ve kullanıcı portföyü farkı |
 
@@ -323,7 +321,6 @@ flowchart TB
 | UC-52 → UC-23 | extend | Kullanıcı öneriye bakarken isterse reddeder |
 | UC-53 → UC-14 | extend | Kullanıcı öneriyi uygularken isterse ağırlıkları değiştirir |
 | UC-55 → UC-23 | extend | Kullanıcı öneriye bakarken isterse hazır sorulardan birini sorar |
-| UC-56 → UC-23 | extend | Öneri gösterilmeden önce kullanıcı isterse tahminini girer |
 | UC-57 → UC-23 | extend | Kullanıcı isterse önerinin farklı risk seviyelerindeki halini görür |
 | UC-58 → UC-25 | include | Karar karnesi her zaman karar geçmişindeki kayıtlardan hesaplanır |
 | UC-40 → UC-41 | include | Veri çekilirken haber duygu skoru da her zaman hesaplanır |
@@ -342,15 +339,20 @@ flowchart TB
 | Hesap | 3 | 2 | 1 | 6 |
 | Profil ve Plan | 1 | 1 | 3 | 5 |
 | Portföy | 5 | 5 | 3 | 13 |
-| AI Öneri | 5 | 2 | 3 | 10 |
+| AI Öneri | 5 | 1 | 3 | 9 |
 | Simülatör | 2 | 2 | 2 | 6 |
 | Öğren ve Bilgi | 1 | 1 | 1 | 3 |
 | Bildirim | 0 | 3 | 0 | 3 |
 | Otomasyon | 2 | 6 | 0 | 8 |
 | Yönetim | 0 | 4 | 0 | 4 |
-| **Toplam** | **19** | **26** | **13** | **58** |
+| **Toplam** | **19** | **25** | **13** | **57** |
 
 ## Sürüm Notları
+
+**v2.3 (Hafta 2):** Prototip çalışması sırasında yapılan değişiklikler:
+- **UC-56 "Öneriyi tahmin et" kapsamdan çıkarıldı** (ilgili isterler FR-133, FR-134). Prototip incelemesinde, öneriyi görmeden önce kullanıcıdan tahmin istemek öneriye ulaşmayı geciktiren ve amacı kullanıcıya anlaşılır gelmeyen bir adım olarak değerlendirildi. Kullanıcının kendi kararlarıyla modelin kararlarını karşılaştırma amacı, karar karnesi (UC-58) ve reddedilen önerilerin "uygulasaydın ne olurdu?" sonucuyla (UC-52, FR-062) zaten karşılanıyor.
+- Mobil uygulamada **Öğren sekmesi yerine Piyasa sekmesi** geldi. UC-34 (eğitim kartları) kaldırılmadı; Ana Sayfa'daki "Günün kartı"ndan ve Piyasa sekmesinden açılan ayrı bir ekrana taşındı. Piyasa sekmesi UC-20 (favoriler), UC-35 (ekonomik takvim) ve haber duygusunu (UC-41) bir araya getiriyor.
+- Ekranların tamamı ve hangi kullanım durumunu karşıladıkları [docs/mockups](../mockups/README.md) klasöründe.
 
 **v2.2:** Kullanıcı ile öneri arasındaki etkileşim genişletildi: öneriyi **reddetme** (UC-52), **düzenleyerek uygulama** (UC-53), **manuel işlem** (UC-54), **hazır sorular** (UC-55), **"Sen ne yapardın?" tahmini** (UC-56), **risk seviyesine göre önizleme** (UC-57) ve **karar karnesi** (UC-58). Böylece modelin performansı ile kullanıcının kendi kararlarının performansı ayrı ayrı ölçülebilir.
 

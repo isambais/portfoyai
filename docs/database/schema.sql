@@ -38,7 +38,7 @@ COMMENT ON COLUMN users.email_enc IS 'E-posta, AES-256-GCM ile şifreli (NFR-017
 COMMENT ON COLUMN users.email_hash IS 'Normalize e-postanın HMAC-SHA256 özeti; girişte arama ve tekillik için (FR-001)';
 COMMENT ON COLUMN users.phone_enc IS 'Telefon, şifreli (NFR-017)';
 COMMENT ON COLUMN users.phone_hash IS 'Telefonun HMAC özeti (FR-001)';
-COMMENT ON COLUMN users.password_hash IS 'Argon2id özeti; açık şifre asla saklanmaz (NFR-009)';
+COMMENT ON COLUMN users.password_hash IS 'bcrypt özeti; açık şifre asla saklanmaz (NFR-009)';
 COMMENT ON COLUMN users.email_verified_at IS 'E-posta doğrulama zamanı; boşsa hesap aktif değil (FR-003)';
 COMMENT ON COLUMN users.phone_verified_at IS 'Telefon doğrulama zamanı; sonradan da yapılabilir (FR-004)';
 COMMENT ON COLUMN users.role IS 'Yetki rolü (FR-120, NFR-012)';
