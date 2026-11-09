@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '@/components/card';
@@ -11,14 +11,22 @@ import { formatTL } from '@/utils/format';
 // FR-033: uygulamadan önce onay ekranı. FR-034: İptal → hiçbir şey değişmez. FR-035: t+1.
 export default function ConfirmScreen() {
   const r = mockRecommendation;
-  const trades = calcTrades(r.weights, mockPortfolio.totalValue);
-  const cost = calcCost(trades, mockCostRates);
+  
+  // Düzenleme ekranından geldiyse kullanıcının ağırlıkları, yoksa modelinkiler (UC-53)
+  const { weights } = useLocalSearchParams<{ weights?: string }>();
+  const userWeights: Record<string, number> | null = weights ? JSON.parse(weights) : null;
+  const finalWeights = userWeights
+    ? r.weights.map((w) => ({ ...w, to: userWeights[w.asset] }))
+    : r.weights;
+
+  const trades = calcTrades(finalWeights, mockPortfolio.totalValue);  const cost = calcCost(trades, mockCostRates);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.h1}>Öneriyi onayla</Text>
       <Text style={styles.caption}>
         {mockPortfolio.name} · {mockPortfolio.type}
+        {userWeights ? ' · Senin düzenlemen' : ' · Model önerisi'}
       </Text>
 
       {/* 1) Değişen ağırlıklar ve tutarlar */}

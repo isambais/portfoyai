@@ -1,41 +1,28 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { TopTabs } from 'expo-router/js-top-tabs';
 
-import { colors } from '@/theme';
+import { FloatingTabBar } from '@/components/tab-bar';
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-const TABS: { name: string; title: string; icon: IconName }[] = [
-  { name: 'index',     title: 'Ana Sayfa', icon: 'home-outline' },
-  { name: 'portfoy',   title: 'Portföy',   icon: 'briefcase-outline' },
-  { name: 'simulator', title: 'Simülatör', icon: 'flask-outline' },
-  { name: 'ogren',     title: 'Öğren',     icon: 'book-outline' },
-  { name: 'profil',    title: 'Profil',    icon: 'person-outline' },
+// Alt menüdeki 5 sekme. Simgeler components/tab-bar.tsx içinde.
+const TABS = [
+  { name: 'index', title: 'Ana Sayfa' },
+  { name: 'portfoy', title: 'Portföy' },
+  { name: 'ai', title: 'AI' }, // ortada: projenin kalbi
+  { name: 'simulator', title: 'Simülatör' },
+  { name: 'piyasa', title: 'Piyasa' },
 ];
 
-export default function TabLayout() {
+// TopTabs: sayfalar yan yana dizilir, parmakla sağa-sola kaydırarak geçilir (react-native-pager-view).
+// Adı "Top" ama menüyü tabBarPosition="bottom" ile alta koyuyoruz.
+export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: colors.accent.default,
-        tabBarInactiveTintColor: colors.text.secondary,
-        tabBarStyle: { backgroundColor: colors.background.screen },
-      }}
+    <TopTabs
+      tabBarPosition="bottom"
+      tabBar={(props) => <FloatingTabBar {...props} />} // kendi tasarımımız
+      screenOptions={{ swipeEnabled: true, lazy: true }} // lazy: sekme ilk açıldığında çizilir (hızlı açılış)
     >
       {TABS.map((tab) => (
-        <Tabs.Screen
-          key={tab.name}
-          name={tab.name}
-          options={{
-            title: tab.title,
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name={tab.icon} color={color as string} size={size} />
-            ),
-          }}
-        />
+        <TopTabs.Screen key={tab.name} name={tab.name} options={{ title: tab.title }} />
       ))}
-    </Tabs>
+    </TopTabs>
   );
 }

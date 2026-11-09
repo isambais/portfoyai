@@ -1,0 +1,184 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { AuthScreen, authStyles as a, Check, Field, InfoBox, LinkButton, PrimaryButton, Rules } from '@/components/auth-ui';
+import { colors, spacing } from '@/theme';
+import {
+  alreadyRegistered,
+  digits,
+  emailOk,
+  KVKK_CURRENT,
+  KVKK_TEXT,
+  passwordOk,
+  passwordRules,
+  pendingSignup,
+  phoneOk,
+  prettyPhone,
+} from '@/utils/auth';
+
+// UC-01 Kayıt ol + UC-03 KVKK onayı (FR-001, 002, 005 · NFR-016, NFR-020)
+// 4 adım:  ① Bilgiler → ② Onaylar → ③ E-posta kodu → ④ SMS kodu   (③④ /dogrula ekranında)
+
+export default function SignupScreen() {
+  const [step, setStep] = useState<1 | 2>(1);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [pass, setPass] = useState('');
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [dupe, setDupe] = useState(false);
+  const [kvkk, setKvkk] = useState(false);
+  const [risk, setRisk] = useState(false);
+  const [openText, setOpenText] = useState(false);
+
+  const t = (k: string) => setTouched((v) => ({ ...v, [k]: true }));
+  const errs = {
+    name: name.trim().length < 2 ? 'Adını yaz' : null,
+    email: !emailOk(email) ? 'Geçerli bir e-posta yaz (ör. ad@mail.com)' : null,
+    phone: !phoneOk(phone) ? '5 ile başlayan 10 haneli numara yaz' : null,
+    pass: !passwordOk(pass) ? 'Şifre aşağıdaki kurallara uymuyor' : null,
+  };
+  const infoOk = !errs.name && !errs.email && !errs.phone && !errs.pass;
+
+  function next() {
+    setTouched({ name: true, email: true, phone: true, pass: true });
+    if (!infoOk) return;
+    // FR-001: aynı e-posta / telefonla ikinci hesap açılamaz
+    if (alreadyRegistered(email, phone)) return setDupe(true);
+    setDupe(false);
+    setStep(2);
+  }
+
+  function finish() {
+    Object.assign(pendingSignup, { name: name.trim(), email: email.trim(), phone: digits(phone), smsVerified: false });
+    router.push({ pathname: '/dogrula', params: { amac: 'kayit', kanal: 'email', hedef: email.trim() } });
+  }
+
+  if (step === 1) {
+    return (
+      <AuthScreen
+        title="Hesabını oluştur"
+        sub="Sadece 4 bilgi istiyoruz. Bir dakikadan kısa sürer."
+        step={{ now: 1, total: 4, label: 'Bilgilerin' }}
+        footer={
+          <>
+            <PrimaryButton label="Devam et" onPress={next} />
+            <LinkButton label="Zaten hesabın var mı? Giriş yap" onPress={() => router.replace('/giris')} />
+          </>
+        }
+      >
+        <Field label="Adın" icon="person-outline" value={name} onChangeText={setName} onBlur={() => t('name')} placeholder="Adın ve soyadın" autoComplete="name" error={touched.name ? errs.name : null} />
+        <Field
+          label="E-posta"
+          icon="mail-outline"
+          value={email}
+          onChangeText={(v) => {
+            setEmail(v);
+            setDupe(false);
+          }}
+          onBlur={() => t('email')}
+          placeholder="ornek@mail.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          error={touched.email ? errs.email : null}
+        />
+        <Field
+          label="Telefon"
+          icon="call-outline"
+          prefix="+90"
+          value={prettyPhone(phone)}
+          onChangeText={(v) => {
+            setPhone(digits(v));
+            setDupe(false);
+          }}
+          onBlur={() => t('phone')}
+          placeholder="5XX XXX XX XX"
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          error={touched.phone ? errs.phone : null}
+        />
+        <View style={{ gap: 8 }}>
+          <Field label="Şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} onBlur={() => t('pass')} placeholder="Bir şifre belirle" secure autoComplete="new-password" error={touched.pass ? errs.pass : null} />
+          <Rules rules={passwordRules(pass)} />
+        </View>
+
+        {dupe && (
+          <InfoBox tone="error" icon="person-circle-outline">
+            Bu bilgiyle kayıtlı bir hesap var. Giriş yapmayı ya da şifreni sıfırlamayı dene.
+          </InfoBox>
+        )}
+
+        <InfoBox icon="shield-checkmark-outline">TC kimlik, adres ya da banka bilgisi istemiyoruz. Uygulamada gerçek para kullanılmaz.</InfoBox>
+      </AuthScreen>
+    );
+  }
+
+  // ── ② Onaylar (FR-005): ikisi de işaretlenmeden "Kayıt ol" pasif ──
+  return (
+    <AuthScreen
+      title="Son bir adım"
+      sub="Hesabını açmadan önce bunları okuyup onaylaman gerekiyor."
+      step={{ now: 2, total: 4, label: 'Onaylar' }}
+      onBack={() => setStep(1)}
+      footer={<PrimaryButton label="Kayıt ol" onPress={finish} disabled={!kvkk || !risk} icon="checkmark" />}
+    >
+      <View style={a.card}>
+        <Pressable style={styles.docHead} onPress={() => setOpenText((v) => !v)}>
+          <View style={styles.docIcon}>
+            <Ionicons name="document-text" size={18} color={colors.accent.default} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.docTitle}>KVKK aydınlatma metni</Text>
+            <Text style={a.small}>Sürüm {KVKK_CURRENT} · 2 dk okuma</Text>
+          </View>
+          <Ionicons name={openText ? 'chevron-up' : 'chevron-down'} size={18} color={colors.text.secondary} />
+        </Pressable>
+        {openText && (
+          <View style={styles.docBody}>
+            {KVKK_TEXT.map((p) => (
+              <View key={p.h} style={{ gap: 2 }}>
+                <Text style={styles.docH}>{p.h}</Text>
+                <Text style={a.small}>{p.b}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        <View style={styles.divider} />
+        <Check on={kvkk} onToggle={() => setKvkk((v) => !v)}>
+          <Text style={styles.checkText}>Aydınlatma metnini okudum, kişisel verilerimin bu metne göre işlenmesini kabul ediyorum.</Text>
+        </Check>
+      </View>
+
+      <View style={a.card}>
+        <View style={styles.docHead}>
+          <View style={[styles.docIcon, { backgroundColor: colors.warning.background }]}>
+            <Ionicons name="alert-circle" size={18} color={colors.warning.text} />
+          </View>
+          <Text style={[styles.docTitle, { flex: 1 }]}>Yatırım tavsiyesi değildir</Text>
+        </View>
+        <Text style={a.small}>
+          PortföyAI bir eğitim simülatörüdür. AI önerileri tahmindir; yanılabilir ve geçmiş başarı geleceği garanti etmez. Gerçek para ile karar verirken bir uzmana danış.
+        </Text>
+        <View style={styles.divider} />
+        <Check on={risk} onToggle={() => setRisk((v) => !v)}>
+          <Text style={styles.checkText}>Önerilerin yatırım tavsiyesi olmadığını anladım.</Text>
+        </Check>
+      </View>
+
+      {(!kvkk || !risk) && <Text style={[a.small, { textAlign: 'center' }]}>Devam etmek için iki kutuyu da işaretle.</Text>}
+    </AuthScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  docHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  docIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
+  docTitle: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
+  docBody: { gap: 10, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 12 },
+  docH: { fontSize: 13, fontWeight: '700', color: colors.text.primary },
+  divider: { height: 1, backgroundColor: colors.edge, marginVertical: 2 },
+  checkText: { fontSize: 14, lineHeight: 20, color: colors.text.primary },
+});
