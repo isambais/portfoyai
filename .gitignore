@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# PortföyAI: indirilen ve işlenen veriler (repoya girmez, NFR-022)
+data/
