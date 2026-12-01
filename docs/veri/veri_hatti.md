@@ -100,7 +100,7 @@ Bu satırlar **karantinaya alınmaz**, yalnızca `isaretli.csv`'ye yazılır. Ge
 | Kullanım | Veri | Durum |
 |---|---|---|
 | Getiri, risk ve model girdileri | `adj_close` **getirileri** (toplam getiri serisi) | ✅ `prices_try.parquet` |
-| Simülasyonda işlem fiyatı (t+1 açılışı, NFR-027) | Yahoo `open`: **temettüye göre düzeltilmemiş**, bölünmeye göre geriye doğru düzeltilmiş açılış fiyatı | 🔜 §10 |
+| Simülasyonda işlem fiyatı (t+1 **kapanışı**, NFR-027 v1.1) | Yahoo `close`: **temettüye göre düzeltilmemiş**, bölünmeye göre geriye doğru düzeltilmiş kapanış fiyatı. Açılış fiyatı neden kullanılmıyor: §4.5 | 🔜 §10 |
 | Temettü geliri ve stopaj (NFR-029) | Temettü tablosu: hak kullanım tarihi, hisse başı tutar. Nakit olarak portföye eklenir, stopaj düşülür | 🔜 §10 |
 
 **Kural: düzeltilmiş fiyatın *seviyesi* model girdisi olamaz.** `adj_close`, veri **çekildiği gün** geriye doğru hesaplanır. t günündeki düzeltilmiş fiyat, t'den **sonra** dağıtılan temettülere göre ölçeklenmiştir. Yani seviye gelecekten bilgi taşır. Getiri ve oranlar bu ölçekten etkilenmez. Yahoo düzeltmesi çarpımsaldır: her temettü için `f = 1 − temettü / önceki kapanış` katsayısı, o günden **önceki** bütün fiyatlara uygulanır. Bu durumda s₁ < s₂ ≤ t için:
@@ -113,15 +113,35 @@ Bu sonucun iki ön koşulu var ve ikisi de test edilecektir (§10):
 1. **Düzeltme gerçekten bu formülle mi yapılmış?** Temettü tablosu çekildikten sonra `adj_close`, `close` ve temettülerden yeniden üretilip Yahoo'nunkiyle karşılaştırılacak.
 2. **Sağlayıcı geçmiş düzeltmeleri sonradan değiştirebilir.** Ham veri tarihli ve değiştirilemez klasörlerde tutulduğu için (NFR-024) bir veri sürümü içinde tutarlılık garanti altındadır. Farklı tarihli iki çekim karşılaştırılarak revizyon olup olmadığı ölçülebilir.
 
-**Not:** Aynı mantık bölünmeler için de geçerlidir. Yahoo'nun `open` ve `close` değerleri de gelecekteki bölünmelere göre geriye doğru düzeltilmiştir. Bu yüzden `close` seviyesi de model girdisi olamaz. Bu yüzden Yahoo'nun `open` değeri, o gün piyasada görülen **nominal** fiyatla aynı olmayabilir (aradaki fark sonraki bölünmelerin katsayısıdır).
+**Not:** Aynı mantık bölünmeler için de geçerlidir. Yahoo'nun `open` ve `close` değerleri de gelecekteki bölünmelere göre geriye doğru düzeltilmiştir. Bu yüzden `close` seviyesi de model girdisi olamaz. Bu yüzden Yahoo'nun `close` değeri, o gün piyasada görülen **nominal** fiyatla aynı olmayabilir (aradaki fark sonraki bölünmelerin katsayısıdır).
 
 **Simülatörün ölçek kuralı:** Fiyat, hisse adedi ve hisse başı temettü **aynı bölünme ölçeğinde** tutulur, yani Yahoo'nun bugünkü ölçeğinde. Portföyün TL değeri (adet × fiyat) ölçekten bağımsızdır; komisyon ve kayma da oransaldır. Bu nedenle sonuçlar nominal fiyatla yapılan hesapla aynı çıkar. Nominal fiyat gerekirse (ör. ekranda göstermek için) bölünme tablosundan geri hesaplanır.
 
 Bu varsayım test edilecektir (§10): her temettü kaydında `temettü / önceki kapanış` oranı makul aralıkta olmalıdır. Örneğin bir bölünme ölçeği uyuşmazlığında bu oran 10 kat büyük ya da küçük görünür.
 
+### 4.5 Açılış fiyatının güvenilirliği ve OHLC tutarlılığı
+
+**OHLC tutarlılığı** (`high ≥ max(open, close)`, `low ≤ min(open, close)`, `high ≥ low`) ham veride 302 satırda bozuk çıktı. Negatif hacim yok.
+
+| Tür | Satır | Karar |
+|---|---|---|
+| Döviz | 178 | Yalnızca kapanış kullanıldığı için karantina yok; `isaretli.csv` → `ohlc_tutarsiz` |
+| Gümüş, altın, emtia | 112 | Aynı |
+| Hisse | 12 | Hepsi 2012–2013; sapma < %1. İşaretlenir |
+
+Hisse satırlarının hepsinde `open = close` ve ikisi de günün en yüksek–en düşük aralığının dışında. Bu, açılış fiyatının kapanıştan kopyalandığını düşündürdü. Bunun üzerine işlem günlerinde (hacim > 0) `open = close` oranı yıllara göre ölçüldü:
+
+| Yıl | 2010 | 2011 | 2012 | 2013 | 2014 | 2015 | 2016–2025 |
+|---|---|---|---|---|---|---|---|
+| `open = close` oranı | %84,5 | %98,5 | %99,6 | %67,8 | %17,5 | %13,9 | %1,9–7,2 |
+
+**Sonuç:** Yahoo'nun BIST açılış fiyatı 2010–2013'te neredeyse hiç gerçek değil, 2014–2015'te kısmen kopyadır. Eğitim dönemi (2010–2020) bu yılları kapsadığı için açılış fiyatıyla gerçekçi işlem simüle edilemez.
+
+**Karar:** İşlem fiyatı eğitim, backtest ve canlı uygulamada **t+1 kapanışıdır** (NFR-027 v1.1, FR-035 ve FR-129 v1.3). Karar t günü 18:30'da verildiği için işlem her zaman karardan sonradır; sızıntı yoktur. Bedeli bir seanslık ek gecikmedir. Açılışın güvenilir olduğu test döneminde (2023–2025) aynı ajan açılış fiyatıyla da çalıştırılıp fark raporlanacaktır (§10).
+
 ## 5. Zaman hizalama ve TL dönüşümü (NFR-027)
 
-**Karar zamanı:** 18:30. Ajan t günü 18:30'da karar verir, işlem **takvimdeki bir sonraki işlem gününün** açılışında yapılır. Hafta sonu ve tatiller bu yüzden ayrıca ele alınmaz: cuma kararı pazartesi açılışında, bayram öncesi karar bayram sonrası ilk gün gerçekleşir.
+**Karar zamanı:** 18:30. Ajan t günü 18:30'da karar verir, işlem **takvimdeki bir sonraki işlem gününün kapanışında** yapılır (NFR-027 v1.1, §4.5). Hafta sonu ve tatiller bu yüzden ayrıca ele alınmaz: cuma kararı pazartesi kapanışında, bayram öncesi karar bayram sonrası ilk gün gerçekleşir.
 
 **Yarım günler** (bayram arifeleri, ör. 2024-04-09'da 13:00): Seans erken bittiği için kapanış 18:30'da zaten bilinir; karar ve işlem kuralı değişmez. Takvimde yarım günler henüz işaretli değil. Arife günleri işlem hacmi düşük olduğu için `session_type` (tam / yarım) alanı eklenecek; yarım gün listesi Borsa İstanbul'un tatil duyurularından alınacaktır (§10). `next_trading_day` alanı da takvime eklenecek; böylece simülatör bir sonraki işlem gününü takvimden okur, kendisi hesaplamaz.
 
@@ -197,9 +217,11 @@ Bir hisse, bir günde yalnızca **iki şart birden** sağlanırsa seçilebilir:
 
 Bu günlerde portföy önceki fiyatla değerlenir, ajan işlem yapmaz. Bu yaklaşım ihtiyatlıdır: gerçekte mümkün olan bir işlemi yasaklar, ama olmayan bir fiyattan işlem yaptırmaz.
 
-**İşlem maskesi:** `tradable` verinin **analiz için** geçerli olduğunu gösterir. Simülasyonda emrin gerçekleşmesi için ayrıca **t+1 günü** açılış fiyatının bulunması ve hacmin 0'dan büyük olması gerekir. Bu ikinci maske (`execution_mask`) simülatörle birlikte kurulacaktır.
+**İşlem maskesi:** `tradable` verinin **analiz için** geçerli olduğunu gösterir. Simülasyonda emrin gerçekleşmesi için ayrıca **t+1 günü** gerçek kapanış fiyatının bulunması (`tradable`) ve hacmin 0'dan büyük olması gerekir. Bu ikinci maske (`execution_mask`) simülatörle birlikte kurulacaktır.
 
-**Likidite sınırı:** BIST 30 üyeliği her emir büyüklüğü için likidite garantisi vermez. Simülatörde bir hissedeki emir, o hissenin son 20 günlük ortalama işlem değerinin **%1'ini** aşamaz. Aşan kısım gerçekleşmez ve nakitte kalır. Oran bir yapılandırma parametresidir; bireysel yatırımcı ölçeğinde bu sınıra nadiren ulaşılması beklenir, ama kural ölçeklenmede yanlış sonuçları önler. **İşlem durdurmaları:** Günlük OHLCV verisi durdurmaları ancak kısmen gösterir. Gün boyu süren bir durdurma hacim 0 olarak görünür. Ama gün içinde başlayıp biten bir durdurmada hacim pozitiftir ve günlük veriden anlaşılamaz. Simülatör emirleri t+1 **açılış** fiyatından gerçekleştirdiği için en büyük risk açılıştan önce başlayan durdurmalardır. Bu durumda Yahoo'nun “açılış” fiyatı aslında işlemlerin yeniden başladığı andaki fiyattır. Bu bir simülasyon sınırlamasıdır (§9). Borsa İstanbul ve KAP'taki işlem durdurma duyuruları ileride ayrı bir tablo olarak eklenebilir.
+**Likidite sınırı:** BIST 30 üyeliği her emir büyüklüğü için likidite garantisi vermez. Simülatörde bir hissedeki emir, o hissenin son 20 günlük ortalama işlem değerinin **%1'ini** aşamaz. Aşan kısım gerçekleşmez ve nakitte kalır. Oran bir yapılandırma parametresidir; bireysel yatırımcı ölçeğinde bu sınıra nadiren ulaşılması beklenir, ama kural ölçeklenmede yanlış sonuçları önler.
+
+**İşlem durdurmaları:** Günlük OHLCV verisi durdurmaları ancak kısmen gösterir. Gün boyu süren bir durdurma hacim 0 olarak görünür. Ama gün içinde başlayıp biten bir durdurmada hacim pozitiftir ve günlük veriden anlaşılamaz. Simülatör emirleri t+1 **kapanış** fiyatından gerçekleştirir. Kapanıştan önce başlayıp kapanışa kadar süren bir durdurmada Yahoo'nun kapanış fiyatı aslında durdurma anındaki son fiyattır; gerçekte o fiyattan işlem yapılamazdı. Bu bir simülasyon sınırlamasıdır (§9). Borsa İstanbul ve KAP'taki işlem durdurma duyuruları ileride ayrı bir tablo olarak eklenebilir.
 
 ### 6.4 Belirsizlik hangi dönemi etkiliyor?
 
@@ -261,7 +283,7 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 
 | # | İş | Öncelik | İster | Aşama |
 |---|---|---|---|---|
-| 1 | Ek kalite kuralları: OHLC tutarlılığı (`high ≥ max(open, close)`, `low ≤ min(open, close)`), negatif hacim | Yüksek | FR-105, NFR-026 | 1 · Veri |
+| 1 | Ek kalite kuralları: OHLC tutarlılığı ve negatif hacim. ✅ Ölçüldü (§4.5); `isaretli.csv`'ye `ohlc_tutarsiz` olarak yazılacak | Yüksek | FR-105, NFR-026 | 1 · Veri |
 | 2 | v2 için hisse bazında tamlık (≥ %98) | Yüksek | NFR-025 | 1 · Veri |
 | 3 | Günlük üyelik verisine güven etiketi (`yuksek / orta / dusuk / varsayim`) ve kaynak duyuru numarası. Eğitim kodu belirsiz dönemleri bu sütunla otomatik dışarıda bırakabilmeli | Kritik | NFR-028 | 1 · Veri |
 | 3b | **Veri kalite raporu:** her çalıştırmada eksik fiyat oranı, karantina sayıları, geçersiz OHLC, üyelik kapsamı, hizalama ihlali → `kalite_raporu.json` | Yüksek | NFR-025, NFR-026 | 1 · Veri |
@@ -272,8 +294,8 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | 6 | Eğitim / doğrulama / test bölmesi; test setinin hash'i | Kritik | NFR-030 | 1 · Veri |
 | 7 | EDA'yı v2 ile tekrar çalıştırma | Orta | — | 1 · Veri |
 | 8 | Bozuk test verisiyle kural testi. **Point-in-time testi:** t gününden sonraki veriler değiştirilir, t günü ve öncesi için üretilen özellikler yeniden hesaplanır; değişen tek bir değer bile sızıntı demektir. Özellikle düzeltilmiş fiyatlar, hafta sonu/tatil TL dönüşümü ve EVDS revizyonları için | Kritik | NFR-039, NFR-027 | 1 · Veri, 4 · Değerlendirme |
-| 9 | Simülatör: gerçek açılış fiyatı, temettü nakit akışı, `execution_mask`, likidite sınırı, komisyon, kayma, stopaj | Kritik | NFR-029 | 3 · RL eğitimi (ortam) |
-| 10 | Walk-forward backtest, baseline kıyası, duyarlılık analizi (belirsiz üyelik dönemleri hariç) | Kritik | NFR-031 – 036 | 4 · Değerlendirme |
+| 9 | Simülatör: t+1 kapanış fiyatı, temettü nakit akışı, `execution_mask`, likidite sınırı, komisyon, kayma, stopaj | Kritik | NFR-029 | 3 · RL eğitimi (ortam) |
+| 10 | Walk-forward backtest, baseline kıyası, duyarlılık analizleri: belirsiz üyelik dönemleri hariç; test döneminde t+1 açılış ↔ kapanış | Kritik | NFR-031 – 036 | 4 · Değerlendirme |
 | 11 | Canlı sistemde 5 dakika aralıklı yeniden deneme ve izleme | Sonra | FR-104 | Canlı sistem |
 
 ## 11. İzlenebilirlik

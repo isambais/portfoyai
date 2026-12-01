@@ -148,11 +148,11 @@ flowchart TD
     G -- Hayır --> E3[Hata: Sanal bakiye yetersiz]
     E3 --> X
     G -- Evet --> H[İşlemi 'bekliyor' olarak kaydet]
-    H --> I[Ertesi işlem günü açılışını bekle<br/>t+1 kuralı]
-    I --> J{Açılış fiyatları<br/>geldi mi?}
+    H --> I[Ertesi işlem günü kapanışını bekle<br/>t+1 kuralı]
+    I --> J{Kapanış fiyatları<br/>geldi mi?}
     J -- Hayır --> E4[Hata: Fiyat yok<br/>işlemi bir sonraki güne ertele]
     E4 --> I
-    J -- Evet --> K[Açılış fiyatlarıyla işlemi gerçekleştir<br/>komisyon ve kaymayı düş]
+    J -- Evet --> K[Kapanış fiyatlarıyla işlemi gerçekleştir<br/>komisyon ve kaymayı düş]
     K --> L[(İşlem geçmişine kaydet<br/>tarih · eski/yeni ağırlık · maliyet · değer)]
     L --> Y([Portföy güncellendi · kullanıcıya bildirim])
 

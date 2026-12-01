@@ -1,6 +1,6 @@
 # Fonksiyonel Olmayan İsterler (NFR)
 
-> **Proje:** PortföyAI · **Sürüm:** 1.0 · **İlgili doküman:** [fonksiyonel_isterler.md](fonksiyonel_isterler.md)
+> **Proje:** PortföyAI · **Sürüm:** 1.1 · **İlgili doküman:** [fonksiyonel_isterler.md](fonksiyonel_isterler.md)
 
 Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve güvenilir** çalışması gerektiğini tanımlar. Tüm isterler ölçülebilir kabul kriterleri içerir.
 
@@ -59,7 +59,7 @@ Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve g
 
 | ID | İster | Öncelik | Kabul kriteri |
 |---|---|---|---|
-| NFR-027 | Geleceği görme yanlılığı (look-ahead bias) olmamalıdır: t tarihindeki her karar yalnızca t ve öncesindeki bilgilerle verilmeli, işlem t+1 açılışında gerçekleşmelidir. | 🔴 M | Sızıntı testi: t tarihinden sonraki veriler bozulduğunda t ve öncesine ait hiçbir öznitelik, öneri veya backtest sonucu değişmez. |
+| NFR-027 | Geleceği görme yanlılığı (look-ahead bias) olmamalıdır: t tarihindeki her karar yalnızca t ve öncesindeki bilgilerle verilmeli, işlem t+1 **kapanışında** (bir sonraki işlem gününün kapanış fiyatıyla) gerçekleşmelidir. | 🔴 M | Sızıntı testi: t tarihinden sonraki veriler bozulduğunda t ve öncesine ait hiçbir öznitelik, öneri veya backtest sonucu değişmez. |
 | NFR-028 | Hayatta kalma yanlılığı (survivorship bias) olmamalıdır: her tarihte o tarihteki BIST 30 bileşimi kullanılmalı, sonradan endeksten çıkan hisseler veri setinde kalmalıdır. | 🔴 M | 2015 tarihli bir sorgu, bugünkü değil 2015'teki BIST 30 listesini döndürür. |
 | NFR-029 | Tüm backtest ve simülasyonlarda gerçekçi işlem maliyetleri uygulanmalıdır: komisyon (%0,2), kayma (%0,05–0,1) ve stopaj. | 🔴 M | Maliyetsiz ve maliyetli backtest sonuçları raporda ayrı ayrı gösterilir; maliyetli sonuç her zaman daha düşüktür. |
 | NFR-030 | Veri zaman sırasına göre bölünmelidir: eğitim (2010–2020), doğrulama (2021–2022), test (2023–2025). Test seti hiperparametre seçiminde kullanılmamalı, yalnızca son değerlendirmede bir kez kullanılmalıdır. | 🔴 M | Test seti ayrı bir dosyada tutulur, özeti (hash) proje başında kaydedilir ve her erişim loglanır. |
@@ -117,3 +117,7 @@ Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve g
 | NFR-062 | Model dosyaları ve ham veriler veritabanından ayrı ve yedekli bir depolamada tutulmalıdır. | 🟡 S | Veritabanı silindiğinde model dosyaları ve ham veri etkilenmez. |
 | NFR-063 | API durumsuz (stateless) tasarlanmalı ve yatay olarak ölçeklenebilmelidir. | 🟡 S | API'nin ikinci bir kopyası çalıştırıldığında istekler iki kopyaya dağıtılır ve sistem hatasız çalışır. |
 | NFR-064 | Öneri üretimi 1.000 portföye kadar ölçeklenebilmelidir. | 🟡 S | 1.000 test portföyü için günlük öneri üretimi 15 dakika içinde tamamlanır. |
+
+## Sürüm Notları
+
+**v1.1 (Hafta 3):** NFR-027'de işlem fiyatı “t+1 açılışı” yerine “t+1 kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Eğitim, backtest ve canlı uygulama aynı kuralı kullanır (FR-035, FR-129 de güncellendi). Karar t günü 18:30'da verildiği için işlem her zaman karardan sonradır; sızıntı yoktur. Açılış fiyatının güvenilir olduğu test döneminde (2023–2025) açılış ile kapanış arasındaki fark duyarlılık analiziyle raporlanacaktır.

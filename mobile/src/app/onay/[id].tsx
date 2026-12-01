@@ -71,7 +71,7 @@ export default function ConfirmScreen() {
       {/* 3) t+1 kuralı */}
       <Notice
         variant="info"
-        message={`İşlem, bir sonraki işlem gününün (${mockNextTradingDay}) açılış fiyatıyla gerçekleşir.`}
+        message={`İşlem, bir sonraki işlem gününün (${mockNextTradingDay}) kapanış fiyatıyla gerçekleşir.`}
       />
 
       {/* 4) Butonlar */}

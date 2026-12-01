@@ -1,6 +1,6 @@
 # Fonksiyonel İsterler (FR)
 
-> **Proje:** PortföyAI · **Sürüm:** 1.2 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
+> **Proje:** PortföyAI · **Sürüm:** 1.3 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
 
 Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullanım durumundan alır. Kabul kriterleri, 9. haftadaki testlerin temelini oluşturur.
 
@@ -50,7 +50,7 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-032 | Kullanıcı aylık otomatik sanal para ekleme planı tanımlayabilmelidir. | UC-13 | 🟡 S | Tanımlanan günde tutar otomatik eklenir ve kullanıcıya bildirilir. |
 | FR-033 | Öneri uygulanmadan önce sistem değişen ağırlıkları, tahmini komisyon ve kayma maliyetini gösteren bir onay ekranı göstermelidir. | UC-14 | 🔴 M | "Uygula"ya basınca maliyet özetiyle birlikte onay ekranı açılır. |
 | FR-034 | Öneri, kullanıcı açıkça onaylamadan sanal portföye uygulanmamalıdır. | UC-14 | 🔴 M | Onay ekranında "İptal" seçilirse portföy değişmez. |
-| FR-035 | Öneri, bir sonraki işlem günü açılış fiyatıyla gerçekleşmiş sayılmalıdır (t+1 kuralı). | UC-14 | 🔴 M | Bugün onaylanan işlem, ertesi işlem gününün açılış fiyatlarıyla hesaplanır. |
+| FR-035 | Öneri, bir sonraki işlem günü kapanış fiyatıyla gerçekleşmiş sayılmalıdır (t+1 kuralı). | UC-14 | 🔴 M | Bugün onaylanan işlem, ertesi işlem gününün kapanış fiyatlarıyla hesaplanır. |
 | FR-036 | Uygulanan her işlem tarih, eski ve yeni ağırlıklar, maliyet ve portföy değeriyle birlikte kaydedilmelidir. | UC-14 | 🔴 M | İşlem geçmişinde tüm alanlar eksiksiz görünür. |
 | FR-037 | Kullanıcı sahip olduğu varlıkları tür, miktar ve isteğe bağlı alış fiyatıyla girebilmelidir. | UC-15 | 🟡 S | "5 gram altın", "1.000 USD" gibi girişler kaydedilir. |
 | FR-038 | Gerçek varlıkların değeri günlük güncel fiyatla hesaplanmalı ve kâr/zarar gösterilmelidir. | UC-15 | 🟡 S | Alış fiyatı girilmişse kâr/zarar TL ve yüzde olarak görünür. |
@@ -70,7 +70,7 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-052 | Sistem, portföy performansını ve risk metriklerini içeren bir PDF rapor oluşturabilmelidir. | UC-22 | 🟡 S | PDF'te özet, grafik ve metrik tablosu yer alır. |
 | FR-127 | Kullanıcı öneriyi uygulamadan önce her varlığın ağırlığını kaydırıcıyla değiştirebilmelidir. Ağırlık toplamı %100 ve tek varlık en fazla %40 kuralları geçerli kalmalıdır. | UC-53 | 🟡 S | Kurala uymayan düzenlemede "Uygula" butonu pasif kalır ve ihlal edilen kural gösterilir; uygulanan işlem "Düzenlendi" etiketiyle kaydedilir. |
 | FR-128 | Düzenleme sırasında portföyün tahmini volatilitesi, işlem maliyeti ve modelin önerisinden uzaklığı canlı olarak gösterilmelidir. | UC-53 | 🟡 S | Kaydırıcı hareket ettikçe üç değer 1 saniye içinde güncellenir; uzaklık "Model önerisinden %X uzaklaştın" olarak gösterilir. |
-| FR-129 | Kullanıcı sanal portföyde öneriden bağımsız al / sat işlemi yapabilmelidir; işlem t+1 kuralı ve maliyet hesabıyla uygulanmalıdır. | UC-54 | 🟡 S | Manuel işlem ertesi işlem gününün açılış fiyatıyla gerçekleşir ve işlem geçmişinde "Manuel" etiketiyle görünür. |
+| FR-129 | Kullanıcı sanal portföyde öneriden bağımsız al / sat işlemi yapabilmelidir; işlem t+1 kuralı ve maliyet hesabıyla uygulanmalıdır. | UC-54 | 🟡 S | Manuel işlem ertesi işlem gününün kapanış fiyatıyla gerçekleşir ve işlem geçmişinde "Manuel" etiketiyle görünür. |
 
 ## 4. AI Öneri
 
@@ -187,3 +187,5 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 ## Sürüm Notları
 
 **v1.2 (Hafta 2):** FR-133 ve FR-134 ("Öneriyi tahmin et", UC-56) kapsamdan çıkarıldı. Gerekçe [use_case.md](../diagrams/use_case.md#sürüm-notları) v2.3 notunda. İster numaraları kaymasın diye satırlar silinmedi, üstü çizildi. Ekranlarla eşleşme: [docs/mockups](../mockups/README.md).
+
+**v1.3 (Hafta 3):** FR-035 ve FR-129'da işlem fiyatı “ertesi işlem günü açılışı” yerine “ertesi işlem günü kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Ayrıntı: [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md#sürüm-notları) v1.1 (NFR-027).

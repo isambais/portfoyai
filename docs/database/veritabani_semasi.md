@@ -554,8 +554,8 @@ Gün sonu fiyatları. Düzeltilen veri üzerine yazılmaz, yeni sürüm eklenir.
 | `high` | numeric(18,6) |  | En yüksek |
 | `low` | numeric(18,6) |  | En düşük |
 | `close` | numeric(18,6) | zorunlu · `close > 0` | Kapanış; sıfır/negatif reddedilir (FR-105) |
-| `open_try` | numeric(18,6) |  | Açılış TL karşılığı; t+1 işlemleri bununla yapılır (FR-035) |
-| `close_try` | numeric(18,6) | zorunlu | Kapanış TL karşılığı (FR-103) |
+| `open_try` | numeric(18,6) |  | Açılış TL karşılığı (bilgi amaçlı; işlem fiyatı `close_try`) |
+| `close_try` | numeric(18,6) | zorunlu | Kapanış TL karşılığı; t+1 işlemleri bununla yapılır (FR-035, FR-103) |
 | `volume` | numeric(20,2) |  | Hacim; likidite sınırı için (FR-111) |
 | `quality` | text | zorunlu · varsayılan `'ok'` · `ok,filled,suspect` | filled: eksik gün dolduruldu · suspect: olağandışı sıçrama (FR-093) |
 | `fetch_run_id` | bigint | FK → `fetch_runs` · zorunlu | Hangi çekimden geldi (NFR-023) |
@@ -1068,7 +1068,7 @@ Bir uygulamanın içindeki tek tek al / sat emirleri.
 | `asset_id` | smallint | FK → `assets` · zorunlu | Varlık |
 | `side` | text | zorunlu · `buy,sell` | Al / sat |
 | `quantity` | numeric(20,6) | zorunlu · `quantity > 0` | Miktar |
-| `price_try` | numeric(18,6) | zorunlu · `price_try > 0` | t+1 açılış fiyatı (FR-035) |
+| `price_try` | numeric(18,6) | zorunlu · `price_try > 0` | t+1 kapanış fiyatı (FR-035) |
 | `commission_try` | numeric(12,2) | zorunlu · varsayılan `0` | Komisyon (NFR-029) |
 | `slippage_try` | numeric(12,2) | zorunlu · varsayılan `0` | Kayma (NFR-029) |
 | `tax_try` | numeric(12,2) | zorunlu · varsayılan `0` | Stopaj / BSMV |
