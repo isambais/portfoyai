@@ -225,15 +225,18 @@ Bu günlerde portföy önceki fiyatla değerlenir, ajan işlem yapmaz. Bu yakla�
 
 ### 6.4 Belirsizlik hangi dönemi etkiliyor?
 
-| Dönem | Üyelik güveni | Kullanım (NFR-030) |
-|---|---|---|
-| 2010-01 – 2013-03 | **Varsayım**: en eski bilinen liste | Eğitim |
-| 2013-04 – 2017-12 | Yüksek (2013/Q2 orta) | Eğitim |
-| 2018-02 – 2018-05 | **Düşük**: 3 hızlı giriş çıkarımla | Eğitim |
-| 2018-06 – 2022 | Yüksek | Eğitim, doğrulama |
-| **2023 – 2025** | **Tamamı yüksek**: her satır resmî duyuruya dayanıyor | **Test** |
+Liste bugünden **geriye** doğru kurulduğu için bir dönemin listesi, o dönemi başlatan değişiklikten değil, **sonraki** değişikliklerden hesaplanır. Bu yüzden belirsiz bir değişiklik satırı, kendisinden **önceki** dönemlerin güvenini düşürür. Etiketler bu kurala göre pencereler hâlinde verilmiştir:
 
-Belirsizlik yalnızca **eğitim** verisinde var. Son değerlendirmenin yapılacağı test dönemi bundan etkilenmez. Eğitimde belirsizliğin etkisi, belirsiz dönemler çıkarılarak yapılacak bir duyarlılık analiziyle ölçülebilir (§10). Bu amaçla günlük üyelik tablosuna her günün güven etiketi eklenecektir.
+| Pencere | Güven | Gerekçe | Gün (NFR-030 bölümü) |
+|---|---|---|---|
+| 2010-01-04 – 2013-03-31 | `varsayim` | Duyuru yok; en eski bilinen liste kullanıldı | 820 (eğitim) |
+| 2013-04-01 – 2014-09-30 | `orta` | 2014/Q4'te duyuru 1 giren / 1 çıkan, Aslan (2019) 2 / 2 diyor; fark büyük olasılıkla Asya Katılım (ASYAB). ASYAB eksikse bu pencerede bir hisse eksik, bir hisse fazladır | 375 (eğitim) |
+| 2018-02-08 – 2018-05-17 | `dusuk` | 3 hızlı girişte çıkan hisse çıkarımla bulundu | 69 (eğitim) |
+| Diğer bütün günler | `yuksek` | Her değişiklik resmî duyuruya dayanıyor | 1503 eğitim · 501 doğrulama · **749 test** |
+
+**2018 penceresi neden dar?** SKBNK (giriş 2018-01), ECILC (giriş 2017-10) ve OTKAR (giriş 2015-04) resmî duyurularla girdi; sonraki hiçbir duyuruda “çıkan” olarak geçmiyor. Duyuru dışındaki tek olaylar ENJSA, MPARK ve SOKM'nin hızlı girişleri olduğuna göre, üçü de 2018-02-08 ile 2018-05-18 arasında çıkmış olmalıdır. Hangi hissenin hangi tarihte çıktığı belirsizdir, ama pencereden önce üçü de kesin olarak endekste, sonra kesin olarak dışarıdadır. Bu akıl yürütmenin dayandığı varsayım (“duyuru dışı her çıkış bilinen bir olayla oldu”) yanlış olsaydı “tam 30” testi bozulurdu. Testin yakalayamayacağı tek durum, aynı anda bir girişin de kayıp olmasıdır.
+
+**Sonuç:** Doğrulama ve test dönemlerinin **tamamı** yüksek güvenlidir. Belirsizlik yalnızca eğitim verisindedir: eğitim günlerinin %54'ü `yuksek`, %30'u `varsayim`, %14'ü `orta`, %2'si `dusuk`. Etiketler `data/clean/bist30_guven_gunluk.parquet` (günlük) ve `bist30_uyelik_donem.parquet` (`guven`, `kaynak` sütunları) dosyalarındadır. Eğitimde belirsizliğin etkisi iki eğitimle ölçülecektir: tüm günler ↔ yalnızca `yuksek` günler (§10).
 
 ## 7. Keşifsel analiz bulguları (v1 verisi)
 
@@ -283,11 +286,11 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 
 | # | İş | Öncelik | İster | Aşama |
 |---|---|---|---|---|
-| 1 | Ek kalite kuralları: OHLC tutarlılığı ve negatif hacim. ✅ Ölçüldü (§4.5); `isaretli.csv`'ye `ohlc_tutarsiz` olarak yazılacak | Yüksek | FR-105, NFR-026 | 1 · Veri |
-| 2 | v2 için hisse bazında tamlık (≥ %98) | Yüksek | NFR-025 | 1 · Veri |
-| 3 | Günlük üyelik verisine güven etiketi (`yuksek / orta / dusuk / varsayim`) ve kaynak duyuru numarası. Eğitim kodu belirsiz dönemleri bu sütunla otomatik dışarıda bırakabilmeli | Kritik | NFR-028 | 1 · Veri |
+| 1 | Ek kalite kuralları: OHLC tutarlılığı ve negatif hacim. ✅ 302 satır `isaretli.csv` → `ohlc_tutarsiz` (§4.5) | Yüksek | FR-105, NFR-026 | 1 · Veri |
+| 2 | v2 için hisse bazında tamlık (≥ %98). ✅ 58/58 hisse geçti (en düşük PGSUS %98,0) | Yüksek | NFR-025 | 1 · Veri |
+| 3 | Günlük üyelik verisine güven etiketi ve kaynak duyuru numarası. ✅ Tamamlandı (§6.4) | Kritik | NFR-028 | 1 · Veri |
 | 3b | **Veri kalite raporu:** her çalıştırmada eksik fiyat oranı, karantina sayıları, geçersiz OHLC, üyelik kapsamı, hizalama ihlali → `kalite_raporu.json` | Yüksek | NFR-025, NFR-026 | 1 · Veri |
-| 3c | Ham veri hash'lerini temiz manifeste ekleme | Yüksek | NFR-022, NFR-045 | 1 · Veri |
+| 3c | Ham veri hash'lerini temiz manifeste ekleme. ✅ | Yüksek | NFR-022, NFR-045 | 1 · Veri |
 | 3d | Takvime `next_trading_day` ve `session_type` (yarım gün listesi Borsa İstanbul duyurularından) | Orta | NFR-027 | 1 · Veri |
 | 4 | Temettü ve bölünme tablosu. Testler: `adj_close`'u `close` + temettülerden yeniden üretme; temettü ve fiyatın aynı bölünme ölçeğinde olduğu (`temettü / önceki kapanış` makul aralıkta) (§4.4) | Kritik | NFR-027, NFR-029 | 1 · Veri |
 | 5 | EVDS: TÜFE, politika faizi, resmî kur (15:30 gösterge kuru → TL dönüşümünde +1 gün kuralının yerine). Her kayıtta **gözlem tarihi** ve **yayın tarihi (`available_at`)** | Kritik | FR-106, NFR-023 | 1 · Veri |
