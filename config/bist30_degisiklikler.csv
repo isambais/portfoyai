@@ -1,0 +1,60 @@
+gecerlilik_baslangic,giren,cikan,yedek,kaynak_id,guven,not,tur
+2013-04-01,TAVHL,TTRAK,TRKCM,Genel_Mektup4019,orta,PDF ozetinde AKFEN de vardi; tutarlilik testi ve tez (1 giren/1 cikan) AKFEN in BIST30 degil BIST50/100 satiri oldugunu gosteriyor,donemsel
+2013-07-01,,,TRKCM;TKFEN,12189,yuksek,,donemsel
+2013-10-01,PGSUS,IPEKE,TKFEN;CCOLA,12137,yuksek,,donemsel
+2014-01-02,ULKER;TKFEN,IHLAS;DOHOL,CCOLA;FROTO,12107,yuksek,,donemsel
+2014-04-01,,,FROTO;CCOLA,12049,yuksek,,donemsel
+2014-07-01,,,FROTO;CCOLA,12025,yuksek,,donemsel
+2014-10-01,DOHOL,ASELS,CCOLA;DOAS,11998,orta,tez 2 giren 2 cikan diyor; duyuruya gore Asya Katilim (ASYAB) degerlemeye alinmadi,donemsel
+2015-01-02,TRKCM,KOZAA,VESTL;CCOLA,11939,yuksek,,donemsel
+2015-04-01,OTKAR,TRKCM,VESTL;CCOLA,11877,yuksek,,donemsel
+2015-07-01,,,CCOLA;ASELS,11797,yuksek,,donemsel
+2015-10-01,DOAS,MGROS,CCOLA;GUBRF,11751,yuksek,,donemsel
+2016-01-04,CCOLA,DOHOL,GUBRF;ASELS,11669,yuksek,,donemsel
+2016-04-01,,,BJKAS;TRKCM,11596,yuksek,,donemsel
+2016-07-01,,,TRKCM;VESTL,11564,yuksek,,donemsel
+2016-10-03,SODA,PGSUS,DOHOL;TRKCM,11532,yuksek,,donemsel
+2017-01-02,DOHOL,DOAS,ASELS;BJKAS,11511,yuksek,,donemsel
+2017-04-03,ASELS,CCOLA,BJKAS;PGSUS,11492,yuksek,,donemsel
+2017-06-21,MAVI,DOHOL,,11503 dipnot (*) + mavicompany bist30.pdf,yuksek,halka arz sonrasi hizli giris,donem_disi
+2017-07-03,DOHOL,FROTO,PGSUS;ECILC,11503,yuksek,DOHOL 21.06.2017de MAVI hizli girisi ile cikarildi; 03.07.2017 donemsel calismada geri alindi,donemsel
+2017-10-02,KOZAA;PGSUS;ECILC,MAVI;SODA;ULKER,VESTL;BJKAS,11473,yuksek,,donemsel
+2018-01-02,SKBNK,ENKAI,GOZDE;VESTL,11466,yuksek,,donemsel
+2018-02-08,ENJSA,SKBNK,,cikarim (30/30 testi) + Yahoo ilk islem gunu,dusuk,ENJSA halka arz 08.02.2018; cikan pay cikarim,donem_disi
+2018-02-13,MPARK,ECILC,,cikarim (30/30 testi) + Yahoo ilk islem gunu,dusuk,MPARK halka arz 13.02.2018; cikan pay cikarim,donem_disi
+2018-04-02,SODA,MPARK,VESTL;GOZDE,11443,yuksek,,donemsel
+2018-05-18,SOKM,OTKAR,,cikarim (30/30 testi) + Yahoo ilk islem gunu,dusuk,SOKM halka arz 18.05.2018; cikan pay cikarim,donem_disi
+2018-07-02,,,SASA;IPEKE,12512,yuksek,,donemsel
+2018-10-01,,,MGROS;SASA,12465,yuksek,,donemsel
+2019-01-02,FROTO,SOKM,MGROS;TSKB,12304,yuksek,,donemsel
+2019-04-01,,,MGROS;TSKB,12070,yuksek,,donemsel
+2019-07-01,TSKB,ENJSA,SASA;VESTL,11867,yuksek,,donemsel
+2019-10-01,,,ISFIN;MGROS,11632,yuksek,,donemsel
+2020-01-01,,,MGROS;TRKCM;ENJSA,11428,yuksek,,donemsel
+2020-04-01,TRKCM,FROTO,VESTL;MGROS;SASA,12557,yuksek,,donemsel
+2020-07-01,MGROS,TOASO,OYAKC;VESTL;SOKM,12559,yuksek,,donemsel
+2020-10-01,GUBRF;OYAKC,SODA;TRKCM,SOKM;SASA;VESTL,14118,yuksek,,donemsel
+2021-01-01,,,SASA;SOKM;IPEKE,14132,yuksek,,donemsel
+2021-04-01,SASA,MGROS,OTKAR;HEKTS;FROTO,14147,yuksek,,donemsel
+2021-07-01,FROTO;VESTL,OYAKC;TSKB,HEKTS;MGROS;OTKAR,12664,yuksek,,donemsel
+2021-10-01,,,TOASO;HEKTS;MGROS,14213,yuksek,,donemsel
+2022-01-03,TOASO,VAKBN,HEKTS;BERA;OTKAR,12771,yuksek,,donemsel
+2022-04-01,HEKTS,DOHOL,DOHOL;MGROS;TTRAK,14347,yuksek,,donemsel
+2022-07-01,,,DOHOL;AKSEN;MGROS,14401,yuksek,,donemsel
+2022-10-03,AKSEN,HALKB,ALARK;OYAKC;DOHOL,12960,yuksek,,donemsel
+2023-01-02,ALARK;ODAS,TTKOM;VESTL,KONTR;TTKOM;DOHOL,14476,yuksek,,donemsel
+2023-04-03,ENKAI,TKFEN,KONTR;TTKOM;DOHOL,14516,yuksek,,donemsel
+2023-07-03,ASTOR,AKSEN,OYAKC;DOHOL;TTKOM,14545,yuksek,,donemsel
+2023-10-02,KONTR;OYAKC,KOZAA;TAVHL,DOHOL;GESAN;TTKOM,13125,yuksek,,donemsel
+2024-01-02,,,BRSAN;DOAS;DOHOL,14627,yuksek,,donemsel
+2024-04-01,BRSAN,ARCLK,ULKER;CIMSA;DOAS,13200,yuksek,,donemsel
+2024-07-01,DOAS,ODAS,MIATK;TTKOM;MGROS,14682,yuksek,,donemsel
+2024-10-01,MGROS;TTKOM;ULKER,BRSAN;GUBRF;OYAKC,MIATK;AEFES;TAVHL,14707,yuksek,,donemsel
+2025-01-02,AEFES,DOAS,TAVHL;CCOLA;MIATK,13287,yuksek,,donemsel
+2025-04-01,CIMSA;TAVHL,ALARK;KONTR,GUBRF;OYAKC;CCOLA,14784,yuksek,,donemsel
+2025-07-01,GUBRF,HEKTS,OYAKC;DOAS;VAKBN,15121,yuksek,,donemsel
+2025-10-01,DSTKF,CIMSA,OYAKC;CIMSA;VAKBN,15220,yuksek,,donemsel
+2026-01-02,,,OYAKC;VAKBN;CIMSA,15293,yuksek,,donemsel
+2026-04-01,VAKBN,ULKER,ULKER;OYAKC;HALKB,15392,yuksek,,donemsel
+2026-07-01,,,PASEU;HALKB;ULKER,15483,yuksek,,donemsel
+2026-10-01,TRMET,DSTKF,BTCIM;TURSG;OYAKC,15598,yuksek,,donemsel
