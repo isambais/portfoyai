@@ -136,7 +136,7 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-092 | Veri 1 iş gününden eskiyse veya son veri çekimi başarısız olduysa kullanıcıya uyarı gösterilmelidir. | UC-36 | 🔴 M | Veri çekimi başarısız olduğunda ana sayfada sarı "Veriler güncel değil" uyarısı çıkar. |
 | FR-093 | Eksik veya hatalı olarak işaretlenmiş verisi olan varlıklar arayüzde belirtilmelidir. | UC-36 | 🔴 M | Eksik verili varlığın yanında ⚠️ simgesi ve açıklaması görünür. |
 | FR-094 | Fiyatların gün sonu fiyatı olduğu, gerçek zamanlı olmadığı açıkça belirtilmelidir. | UC-36 | 🔴 M | Fiyat ekranlarında "Gün sonu fiyatlarıdır" notu görünür. |
-| FR-095 | Her öneride, öneriyi üreten modelin sürümü ve modelin hangi tarihe kadarki veriyle eğitildiği gösterilmelidir. | UC-36 | 🔴 M | Öneri detayında "Model v1.3 · Eğitim verisi: 2010–2022" bilgisi görünür. |
+| FR-095 | Her öneride, öneriyi üreten modelin sürümü ve modelin hangi tarihe kadarki veriyle eğitildiği gösterilmelidir. | UC-36 | 🔴 M | Öneri detayında "Model v1.3 · Eğitim verisi: 2011–2022" bilgisi görünür. |
 
 ## 7. Bildirim
 
@@ -188,4 +188,4 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 
 **v1.2 (Hafta 2):** FR-133 ve FR-134 ("Öneriyi tahmin et", UC-56) kapsamdan çıkarıldı. Gerekçe [use_case.md](../diagrams/use_case.md#sürüm-notları) v2.3 notunda. İster numaraları kaymasın diye satırlar silinmedi, üstü çizildi. Ekranlarla eşleşme: [docs/mockups](../mockups/README.md).
 
-**v1.3 (Hafta 3):** FR-035 ve FR-129'da işlem fiyatı “ertesi işlem günü açılışı” yerine “ertesi işlem günü kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Ayrıntı: [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md#sürüm-notları) v1.1 (NFR-027).
+**v1.3 (Hafta 3):** FR-035 ve FR-129'da işlem fiyatı “ertesi işlem günü açılışı” yerine “ertesi işlem günü kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Ayrıntı: [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md#sürüm-notları) v1.1 (NFR-027). FR-095'teki örnek, eğitim döneminin 2011'de başlamasına göre güncellendi (NFR-030, v1.2).

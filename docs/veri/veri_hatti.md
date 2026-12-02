@@ -135,7 +135,7 @@ Hisse satırlarının hepsinde `open = close` ve ikisi de günün en yüksek–e
 |---|---|---|---|---|---|---|---|
 | `open = close` oranı | %84,5 | %98,5 | %99,6 | %67,8 | %17,5 | %13,9 | %1,9–7,2 |
 
-**Sonuç:** Yahoo'nun BIST açılış fiyatı 2010–2013'te neredeyse hiç gerçek değil, 2014–2015'te kısmen kopyadır. Eğitim dönemi (2010–2020) bu yılları kapsadığı için açılış fiyatıyla gerçekçi işlem simüle edilemez.
+**Sonuç:** Yahoo'nun BIST açılış fiyatı 2010–2013'te neredeyse hiç gerçek değil, 2014–2015'te kısmen kopyadır. Eğitim dönemi (2011–2020) 2011–2015'i kapsadığı için açılış fiyatıyla gerçekçi işlem simüle edilemez.
 
 **Karar:** İşlem fiyatı eğitim, backtest ve canlı uygulamada **t+1 kapanışıdır** (NFR-027 v1.1, FR-035 ve FR-129 v1.3). Karar t günü 18:30'da verildiği için işlem her zaman karardan sonradır; sızıntı yoktur. Bedeli bir seanslık ek gecikmedir. Açılışın güvenilir olduğu test döneminde (2023–2025) aynı ajan açılış fiyatıyla da çalıştırılıp fark raporlanacaktır (§10).
 
@@ -171,6 +171,39 @@ Yahoo düzeltmeyi §4.4'teki çarpımsal formülle yapıyor; düzeltilmiş fiyat
 **Tek olay dışı `r` değişimi, KCHOL 2016-04-26:** KCHOL'ün 2016-04-12 temettüsü, hissenin 2016-04-08 – 2016-04-25 arasındaki veri boşluğuna düşüyor. `r` sıçraması boşluktan sonraki ilk fiyat gününde (04-26) görünüyor. Bu bir sızıntı değil: düzeltme, temettüden sonraki ilk gerçek fiyata uygulanmış.
 
 **Simülatör kuralı:** Temettü nakdi, temettü tarihinde **ya da ondan sonraki, hissenin gerçek fiyatı olan ilk günde** (`tradable = True`) eklenir ve stopaj düşülür. Böylece nakit, fiyattaki düşüşle aynı güne yazılır. Boşluk günlerinde portföy önceki fiyatla değerlendiği için (`ffill`), nakdi temettü tarihinde eklemek temettüyü iki kez saymak olurdu.
+
+### 4.7 Makro veriler: EVDS (FR-106)
+
+**Kaynak:** TCMB EVDS, `https://evds3.tcmb.gov.tr/igmevdsms-dis/`. API anahtarı istek başlığında (`headers={'key': ...}`) gönderilir ve repoya girmeyen `.env` dosyasında tutulur. Ham yanıtlar **bayt bayt** `data/raw/evds/2026-12-02_v2/` klasörüne yazıldı; her dosyanın SHA-256 değeri manifestte.
+
+| Seri | EVDS kodu | Sıklık | Neden bu seri |
+|---|---|---|---|
+| TÜFE (2003=100) | `TP.FG.J0` | Aylık | Enflasyon |
+| TCMB ağırlıklı ortalama fonlama maliyeti | `TP.APIFON4` | İş günü | 2011–2017 faiz koridoru döneminde politika faizi fiilen geçerli faizi göstermiyordu; fonlama maliyeti fiilen ödenen faizi gösterir |
+| USD/TRY gösterge kuru (satış) | `TP.DK.USD.S.YTL` | İş günü | 15:30'da açıklanır, 18:30 kararında kesin olarak bilinir |
+
+**EVDS'nin 1000 satır sınırı:** İlk indirme (`2026-12-02_kesik`) günlük serilerde tam 1000 satırda **hata vermeden** kesildi: fonlama 2022'den, kur 2023'ten başlıyordu. Seriler yıl yıl yeniden çekildi; her istekte `satır < 1000` doğrulanıyor. Kesik klasör kanıt olarak saklanır, kullanılmaz.
+
+**Fonlama maliyeti 2011-01-03'te başlıyor:** 2010 dosyası tarih satırları içeriyor ama tüm değerler boş; seri o tarihte hesaplanmıyordu. Geriye doldurmak sızıntı olacağı için eğitim dönemi 2011'de başlatıldı (NFR-030 v1.2).
+
+**Ne zaman biliniyordu? (`available_at`)** Her gözlem, açıklandığı anla birlikte `data/clean/makro_uzun.parquet` dosyasına yazılır:
+
+| Seri | Gözlem | `available_at` | Varsayım |
+|---|---|---|---|
+| USD/TRY gösterge kuru | d günü | d günü 15:30 | TCMB'nin 15:30 yayın saati; 2010–2025 boyunca aynı olduğu varsayıldı |
+| Fonlama maliyeti | d günü | d + 1 gün | Yayın saati bilinmediği için ihtiyatlı |
+| TÜFE | M ayı | M+1 ayının **5'i** | TÜİK ayın 3'ünde 10:00'da açıklar; tatil için 2 gün pay |
+
+Günlük tablo (`makro_gunluk.parquet`, 4017 gün × 6 sütun, parmak izi `c979dccc867ebed8`), her BIST günü için **18:30'da** `available_at ≤ karar anı` olan en son değeri alır (`merge_asof`, geriye doğru). Her seri için bu koşul kodla doğrulanır.
+
+| Kontrol (2011–2025) | Sonuç |
+|---|---|
+| Kullanılan değerin yaşı: USD/TRY | her gün 0 |
+| Fonlama | 1 gün (bayram sonrası en fazla 7) |
+| TÜFE | 32–65 gün: her zaman **açıklanmış** son ay |
+| Örnek | 2025-01-02'de Kasım 2024, 2025-01-06'da Aralık 2024, 2025-02-05'te Ocak 2025 TÜFE'si |
+
+**Revizyon:** EVDS bugünkü değeri verir. TÜFE açıklandıktan sonra revize edilmez, fonlama maliyeti gerçekleşmiş işlemlerden hesaplanır. Bu iki seride revizyon sızıntısı riski düşüktür. GSYH gibi revize edilen bir seri eklenirse her değerin **ilk açıklanan** sürümü ayrıca saklanmalıdır.
 
 ## 5. Zaman hizalama ve TL dönüşümü (NFR-027)
 
@@ -277,7 +310,7 @@ Liste bugünden **geriye** doğru kurulduğu için bir dönemin listesi, o döne
 |---|---|---|
 | Kalın kuyruk | 4σ üstü gün sayısı XU100'de 21, normal dağılımda beklenen 0,25 (~84 kat). USDTRY basıklığı 101 | Normal dağılım varsayan risk ölçüleri riski olduğundan küçük gösterir |
 | Korelasyon | 18:30 hizalamasından sonra XU100'ün döviz, altın ve S&P 500 ile günlük korelasyonu ≈ 0 | Aynı gün korelasyonu (analiz için) farklıdır; model yalnızca hizalı veriyi görür |
-| Rejim değişimi | XU100–dolar korelasyonu 2017 sonrası değişiyor | Dağılım kayması: eğitim (2010–20) ile test (2023–25) aynı dünya değil |
+| Rejim değişimi | XU100–dolar korelasyonu 2017 sonrası değişiyor | Dağılım kayması: eğitim (2011–20) ile test (2023–25) aynı dünya değil |
 | Dolar bazında getiri | TL getirisinden dolar etkisi çıkarıldığında tablo değişiyor | Ödül fonksiyonunda para birimi seçimi kritik |
 
 EDA, v2 verisi geldikten sonra tekrar çalıştırılmalıdır (§9).
@@ -328,7 +361,7 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | 3d | Takvime `next_trading_day` ve `session_type` (yarım gün listesi Borsa İstanbul duyurularından) | Orta | NFR-027 | 1 · Veri |
 | 4 | Temettü ve bölünme tablosu, ölçek testi, `adj_close` formül testi. ✅ Tamamlandı (§4.6) | Kritik | NFR-027, NFR-029 | 1 · Veri |
 | 4b | ENKAI ve CCOLA'nın 2011–2016 temettülerini KAP'tan doğrulayıp `olcek_hatasi` olaylarını düzeltme | Düşük (zaman kalırsa) | NFR-029 | 1 · Veri |
-| 5 | EVDS: TÜFE, politika faizi, resmî kur (15:30 gösterge kuru → TL dönüşümünde +1 gün kuralının yerine). Her kayıtta **gözlem tarihi** ve **yayın tarihi (`available_at`)** | Kritik | FR-106, NFR-023 | 1 · Veri |
+| 5 | EVDS: TÜFE, fonlama maliyeti, TCMB gösterge kuru, `available_at` ile. ✅ Tamamlandı (§4.7). Açık kalan: TL dönüşümünde Yahoo USDTRY yerine TCMB kurunun kullanılması | Kritik | FR-106, NFR-023 | 1 · Veri |
 | 6 | Eğitim / doğrulama / test bölmesi; test setinin hash'i | Kritik | NFR-030 | 1 · Veri |
 | 7 | EDA'yı v2 ile tekrar çalıştırma | Orta | — | 1 · Veri |
 | 8 | Bozuk test verisiyle kural testi. **Point-in-time testi:** t gününden sonraki veriler değiştirilir, t günü ve öncesi için üretilen özellikler yeniden hesaplanır; değişen tek bir değer bile sızıntı demektir. Özellikle düzeltilmiş fiyatlar, hafta sonu/tatil TL dönüşümü ve EVDS revizyonları için | Kritik | NFR-039, NFR-027 | 1 · Veri, 4 · Değerlendirme |
@@ -342,7 +375,7 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 |---|---|
 | FR-104 | `01`, `04` · `fetch_one` (3 deneme) |
 | FR-105 | `02` · karantina nedenleri, sıçrama eşikleri |
-| FR-106 | `04` · `config/bist30_degisiklikler.csv`, `bist30_uyelik_*.parquet` |
+| FR-106 | `04` · `config/bist30_degisiklikler.csv`, `bist30_uyelik_*.parquet`; `06` · `makro_uzun.parquet` (`available_at`), `makro_gunluk.parquet` |
 | NFR-022 | Ham klasörler değişmez; temiz veri ham veriden aynı kodla yeniden üretilir |
 | NFR-023 | Her satırda `source`, `fetched_at`; her klasörde `manifest.json` |
 | NFR-024 | Tarihli klasörler; kayıt hücresi mevcut klasörün üzerine yazmaz |

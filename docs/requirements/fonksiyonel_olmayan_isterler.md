@@ -1,6 +1,6 @@
 # Fonksiyonel Olmayan İsterler (NFR)
 
-> **Proje:** PortföyAI · **Sürüm:** 1.1 · **İlgili doküman:** [fonksiyonel_isterler.md](fonksiyonel_isterler.md)
+> **Proje:** PortföyAI · **Sürüm:** 1.2 · **İlgili doküman:** [fonksiyonel_isterler.md](fonksiyonel_isterler.md)
 
 Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve güvenilir** çalışması gerektiğini tanımlar. Tüm isterler ölçülebilir kabul kriterleri içerir.
 
@@ -62,7 +62,7 @@ Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve g
 | NFR-027 | Geleceği görme yanlılığı (look-ahead bias) olmamalıdır: t tarihindeki her karar yalnızca t ve öncesindeki bilgilerle verilmeli, işlem t+1 **kapanışında** (bir sonraki işlem gününün kapanış fiyatıyla) gerçekleşmelidir. | 🔴 M | Sızıntı testi: t tarihinden sonraki veriler bozulduğunda t ve öncesine ait hiçbir öznitelik, öneri veya backtest sonucu değişmez. |
 | NFR-028 | Hayatta kalma yanlılığı (survivorship bias) olmamalıdır: her tarihte o tarihteki BIST 30 bileşimi kullanılmalı, sonradan endeksten çıkan hisseler veri setinde kalmalıdır. | 🔴 M | 2015 tarihli bir sorgu, bugünkü değil 2015'teki BIST 30 listesini döndürür. |
 | NFR-029 | Tüm backtest ve simülasyonlarda gerçekçi işlem maliyetleri uygulanmalıdır: komisyon (%0,2), kayma (%0,05–0,1) ve stopaj. | 🔴 M | Maliyetsiz ve maliyetli backtest sonuçları raporda ayrı ayrı gösterilir; maliyetli sonuç her zaman daha düşüktür. |
-| NFR-030 | Veri zaman sırasına göre bölünmelidir: eğitim (2010–2020), doğrulama (2021–2022), test (2023–2025). Test seti hiperparametre seçiminde kullanılmamalı, yalnızca son değerlendirmede bir kez kullanılmalıdır. | 🔴 M | Test seti ayrı bir dosyada tutulur, özeti (hash) proje başında kaydedilir ve her erişim loglanır. |
+| NFR-030 | Veri zaman sırasına göre bölünmelidir: eğitim (2011–2020), doğrulama (2021–2022), test (2023–2025). Test seti hiperparametre seçiminde kullanılmamalı, yalnızca son değerlendirmede bir kez kullanılmalıdır. | 🔴 M | Test seti ayrı bir dosyada tutulur, özeti (hash) proje başında kaydedilir ve her erişim loglanır. |
 | NFR-031 | Modeller sınıflandırma doğruluğu (accuracy) ile değil, risk ayarlı yatırım performansıyla değerlendirilmelidir: Sharpe, Sortino, maksimum düşüş, Calmar ve devir hızı. Sonuçlar reel TL ve USD bazında raporlanmalı, risksiz getiri olarak TL politika faizi kullanılmalıdır. | 🔴 M | Deney raporundaki her model için bu metriklerin tamamı reel TL ve USD olarak yer alır. |
 | NFR-032 | Her model en az 1/N, XU100 al-tut ve Markowitz ile karşılaştırılmalıdır. Doğrulama setinde en az bir baseline'ı Sharpe açısından geçemeyen model yayına alınmamalıdır. | 🔴 M | Yayın öncesi otomatik kontrol, koşulu sağlamayan modeli reddeder. |
 | NFR-033 | Her model yapılandırması en az 5 farklı seed ile eğitilmeli ve sonuçlar ortalama ± standart sapma olarak raporlanmalıdır. | 🔴 M | Deney tablosundaki her değer "ortalama ± std" formatındadır. |
@@ -121,3 +121,5 @@ Fonksiyonel olmayan isterler, sistemin **ne kadar hızlı, güvenli, doğru ve g
 ## Sürüm Notları
 
 **v1.1 (Hafta 3):** NFR-027'de işlem fiyatı “t+1 açılışı” yerine “t+1 kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Eğitim, backtest ve canlı uygulama aynı kuralı kullanır (FR-035, FR-129 de güncellendi). Karar t günü 18:30'da verildiği için işlem her zaman karardan sonradır; sızıntı yoktur. Açılış fiyatının güvenilir olduğu test döneminde (2023–2025) açılış ile kapanış arasındaki fark duyarlılık analiziyle raporlanacaktır.
+
+**v1.2 (Hafta 3):** NFR-030'da eğitim dönemi 2010–2020 yerine **2011–2020** oldu. Gerekçe: TCMB ağırlıklı ortalama fonlama maliyeti (EVDS `TP.APIFON4`, modelin faiz girdisi) 2011-01-03'te başlıyor; 2010 için değer yok. Değeri geriye doğru doldurmak gelecekten bilgi kullanmak olurdu (NFR-027). Kaybedilen 2010 zaten en düşük güvenli yıldır: BIST 30 listesi varsayım, açılış fiyatları kopya ([veri_hatti.md](../veri/veri_hatti.md) §4.5, §6.4). 2010 fiyat verisi silinmez; yalnızca eğitim örneklerine girmez.

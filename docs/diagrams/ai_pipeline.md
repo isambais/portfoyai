@@ -10,7 +10,7 @@ flowchart TB
     subgraph P1[" 1 · Veri Hazırlama "]
         A1[Ham veri<br/>~45 varlık · 2010–2025<br/>fiyat · haber · makro]
         A2[Öznitelikler<br/>log getiri · volatilite · RSI · MACD]
-        A3[Zaman sıralı bölme<br/>eğitim 2010–20 · doğrulama 2021–22<br/>test 2023–25 🔒]
+        A3[Zaman sıralı bölme<br/>eğitim 2011–20 · doğrulama 2021–22<br/>test 2023–25 🔒]
         A1 --> A2 --> A3
     end
 
