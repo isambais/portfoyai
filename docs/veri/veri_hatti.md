@@ -139,6 +139,39 @@ Hisse satırlarının hepsinde `open = close` ve ikisi de günün en yüksek–e
 
 **Karar:** İşlem fiyatı eğitim, backtest ve canlı uygulamada **t+1 kapanışıdır** (NFR-027 v1.1, FR-035 ve FR-129 v1.3). Karar t günü 18:30'da verildiği için işlem her zaman karardan sonradır; sızıntı yoktur. Bedeli bir seanslık ek gecikmedir. Açılışın güvenilir olduğu test döneminde (2023–2025) aynı ajan açılış fiyatıyla da çalıştırılıp fark raporlanacaktır (§10).
 
+### 4.6 Kurumsal işlemler: temettü ve bölünme (NFR-029)
+
+**Kaynak:** `yf.Ticker(t).history(actions=True)`. Fiyatlarla aynı istek kullanıldığı için temettüler fiyatlarla **aynı bölünme ölçeğindedir**. Ham veri `data/raw/yfinance_actions/2026-12-02/` (58/58 hisse); temiz tablo `data/clean/kurumsal_islemler.parquet`.
+
+| | Sayı |
+|---|---|
+| Olay | 722 |
+| Temettü | 629 (temettüsüz işlemin başladığı güne yazılı) |
+| Bölünme / bedelsiz | 93 |
+
+**Test 1, ölçek (temettü verimi = temettü / önceki kapanış):** Medyan %2,5, üst çeyrek %4,4, en yüksek %15,5. %20'yi aşan temettü yok. Çok düşük verimli 26 olay işaretlendi:
+
+| İşaret | Olay | Hisse ve yıllar | Verim |
+|---|---|---|---|
+| `olcek_hatasi` | 17 | ENKAI 2011–2016 (11), CCOLA 2011–2016 (6) | %0,0003 – %0,016: normalin yüzlerce–binlerce katı küçük |
+| `cok_dusuk_verim` | 9 | KONTR, ASELS, CCOLA (2017–2025) | %0,05 – %0,10: gerçek küçük temettü de olabilir |
+
+**Test 2, §4.4 formülünün doğrulanması:** Her temettü gününde `adj_close / close` oranındaki sıçramadan temettü geri hesaplandı: `temettü_ima = önceki kapanış × (1 − r_önceki / r)`.
+
+| Sonuç | Değer |
+|---|---|
+| `temettü_ima / Yahoo temettüsü` (628 olay) | ortalama 1,000 · std 0,004 |
+| %5'ten fazla sapan | 2 (CCOLA'nın 0,0001 düzeyindeki tutarları; yuvarlama) |
+| Olay olmayan günde `r` değişimi | 58 hisse × 16 yıl içinde 1 gün |
+
+Yahoo düzeltmeyi §4.4'teki çarpımsal formülle yapıyor; düzeltilmiş fiyat oranlarının sızıntısız olduğu ispatının ön koşulu sağlanıyor.
+
+**Test 2'nin kötü haberi:** `olcek_hatasi` olaylarında da oran ≈ 1 çıktı. Yani Yahoo `adj_close`'u **aynı yanlış küçük temettülerle** hesaplamış. ENKAI ve CCOLA'nın 2011–2016 temettüleri hem temettü tablosunda hem toplam getiri serisinde neredeyse yok sayılıyor. İki kaynak aynı hatayı taşıdığı için birbirini düzeltemez; düzeltme için bağımsız bir kaynak (KAP) gerekir (§9, §10).
+
+**Tek olay dışı `r` değişimi, KCHOL 2016-04-26:** KCHOL'ün 2016-04-12 temettüsü, hissenin 2016-04-08 – 2016-04-25 arasındaki veri boşluğuna düşüyor. `r` sıçraması boşluktan sonraki ilk fiyat gününde (04-26) görünüyor. Bu bir sızıntı değil: düzeltme, temettüden sonraki ilk gerçek fiyata uygulanmış.
+
+**Simülatör kuralı:** Temettü nakdi, temettü tarihinde **ya da ondan sonraki, hissenin gerçek fiyatı olan ilk günde** (`tradable = True`) eklenir ve stopaj düşülür. Böylece nakit, fiyattaki düşüşle aynı güne yazılır. Boşluk günlerinde portföy önceki fiyatla değerlendiği için (`ffill`), nakdi temettü tarihinde eklemek temettüyü iki kez saymak olurdu.
+
 ## 5. Zaman hizalama ve TL dönüşümü (NFR-027)
 
 **Karar zamanı:** 18:30. Ajan t günü 18:30'da karar verir, işlem **takvimdeki bir sonraki işlem gününün kapanışında** yapılır (NFR-027 v1.1, §4.5). Hafta sonu ve tatiller bu yüzden ayrıca ele alınmaz: cuma kararı pazartesi kapanışında, bayram öncesi karar bayram sonrası ilk gün gerçekleşir.
@@ -278,7 +311,8 @@ Ham veri hash'i bugün manifestte yok; temizleme defteri tarafından hesaplanıp
 3. **SODA, TRKCM:** İkisinin toplam ~4 yıllık üyeliğinde fiyat yok. Borsadan çıkarken ortaklar Şişecam payı aldı; bu getiri veri setinde yok.
 4. **Yahoo veri boşlukları:** ISCTR (2010'un ilk 44 günü), MGROS (ilk 49 gün) ve 3 tam gün.
 5. **Gün içi işlem durdurmaları:** Günlük veriyle tam olarak yakalanamaz (§6.3). Simülasyon bu durumlarda iyimser olabilir.
-6. **Tek kaynak:** Fiyatlar tek kaynaktan (Yahoo) geliyor; ikinci bir kaynakla çapraz kontrol yapılmadı.
+6. **ENKAI ve CCOLA temettüleri, 2011–2016:** Yahoo'da 17 temettü yanlış ölçekte; `adj_close` da aynı hatayı taşıyor. Bu iki hissenin o yıllardaki toplam getirisi, temettü verimi kadar (yılda birkaç yüzde) olduğundan düşük. Yalnızca eğitim dönemini etkiler (§4.6).
+7. **Tek kaynak:** Fiyatlar tek kaynaktan (Yahoo) geliyor; ikinci bir kaynakla çapraz kontrol yapılmadı.
 
 ## 10. Açık işler
 
@@ -292,7 +326,8 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | 3b | **Veri kalite raporu:** her çalıştırmada eksik fiyat oranı, karantina sayıları, geçersiz OHLC, üyelik kapsamı, hizalama ihlali → `kalite_raporu.json` | Yüksek | NFR-025, NFR-026 | 1 · Veri |
 | 3c | Ham veri hash'lerini temiz manifeste ekleme. ✅ | Yüksek | NFR-022, NFR-045 | 1 · Veri |
 | 3d | Takvime `next_trading_day` ve `session_type` (yarım gün listesi Borsa İstanbul duyurularından) | Orta | NFR-027 | 1 · Veri |
-| 4 | Temettü ve bölünme tablosu. Testler: `adj_close`'u `close` + temettülerden yeniden üretme; temettü ve fiyatın aynı bölünme ölçeğinde olduğu (`temettü / önceki kapanış` makul aralıkta) (§4.4) | Kritik | NFR-027, NFR-029 | 1 · Veri |
+| 4 | Temettü ve bölünme tablosu, ölçek testi, `adj_close` formül testi. ✅ Tamamlandı (§4.6) | Kritik | NFR-027, NFR-029 | 1 · Veri |
+| 4b | ENKAI ve CCOLA'nın 2011–2016 temettülerini KAP'tan doğrulayıp `olcek_hatasi` olaylarını düzeltme | Düşük (zaman kalırsa) | NFR-029 | 1 · Veri |
 | 5 | EVDS: TÜFE, politika faizi, resmî kur (15:30 gösterge kuru → TL dönüşümünde +1 gün kuralının yerine). Her kayıtta **gözlem tarihi** ve **yayın tarihi (`available_at`)** | Kritik | FR-106, NFR-023 | 1 · Veri |
 | 6 | Eğitim / doğrulama / test bölmesi; test setinin hash'i | Kritik | NFR-030 | 1 · Veri |
 | 7 | EDA'yı v2 ile tekrar çalıştırma | Orta | — | 1 · Veri |
@@ -311,10 +346,10 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | NFR-022 | Ham klasörler değişmez; temiz veri ham veriden aynı kodla yeniden üretilir |
 | NFR-023 | Her satırda `source`, `fetched_at`; her klasörde `manifest.json` |
 | NFR-024 | Tarihli klasörler; kayıt hücresi mevcut klasörün üzerine yazmaz |
-| NFR-025 | `02` · hisse bazında tamlık tablosu (v1: 28/28 hisse ≥ %98) |
+| NFR-025 | `02` · hisse bazında tamlık tablosu (v2: 58/58 hisse ≥ %98) |
 | NFR-026 | `karantina.csv` (neden + satır), korunum testi |
 | NFR-027 | 18:30 hizalaması, yabancı varlıklarda +1 gün, yalnızca geçmişten `ffill` |
-| NFR-028 | `bist30_secilebilir.parquet`: her gün o günkü BIST 30 |
+| NFR-028 | `bist30_secilebilir.parquet`: her gün o günkü BIST 30; `bist30_guven_gunluk.parquet`: her günün üyelik güveni |
 
 ## Kaynaklar
 
