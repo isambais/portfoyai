@@ -337,6 +337,31 @@ v1'in temiz dosyaları ayrı saklanmadı. Ancak temizleme deterministiktir (NFR-
 
 Ham veri hash'i bugün manifestte yok; temizleme defteri tarafından hesaplanıp temiz manifeste yazılacaktır (§10).
 
+## 8b. Zaman sıralı bölme ve test mührü (NFR-030)
+
+`07_bolme` defteri günlük tabloları (fiyat, işlem maskesi, seçilebilir evren, üyelik güveni, makro) ve kurumsal işlemleri üç bölüme ayırır. Bölmeden önce beş günlük tablonun tarih indeksinin birebir aynı olduğu doğrulanır.
+
+| Bölüm | İlk gün | Son gün | BIST günü | Üyelik güveni |
+|---|---|---|---|---|
+| Eğitim | 2011-01-03 | 2020-12-31 | 2516 | %60 yüksek; geri kalanı orta / düşük / varsayım (§6.4) |
+| Doğrulama | 2021-01-04 | 2022-12-30 | 501 | %100 yüksek |
+| **Test** 🔒 | 2023-01-02 | 2025-12-31 | 749 | %100 yüksek |
+
+Toplam 3766 gün, 2011–2025 arasındaki bütün BIST günlerine eşit: hiçbir gün kaybolmadı ya da iki bölüme girmedi. 2010 verisi `data/clean` içinde kalır, hiçbir bölüme girmez (NFR-030 v1.2).
+
+**Test mührü:** `config/test_muhur.json` (repoda) her test dosyası için iki hash tutar:
+
+| Hash | Kaynağı | Cevapladığı soru |
+|---|---|---|
+| `bayt` | Dosyanın baytları | Dosya diskte değişti mi? |
+| `icerik` | `pd.util.hash_pandas_object` ile tablonun değerleri | Veri değişti mi? (kütüphane sürümünden bağımsız) |
+
+Mühür, test verisine bakmayı **engellemez**; değiştiğini ya da değiştirildiğini **gösterir**. Mührün tarihi, repodaki commit tarihidir.
+
+**Erişim kapısı:** Test verisi yalnızca `src/veri/test_erisim.py` → `test_oku(tablo, neden)` ile okunur. Fonksiyon en az 10 karakterlik bir neden ister, içerik hash'ini mühürle karşılaştırır (bozuksa okumayı reddeder) ve her okumayı `data/splits/test/erisim_log.csv` dosyasına yazar (zaman, kullanıcı, tablo, neden). İlk kayıt, fonksiyonun kendi testidir (2026-12-02; veri incelenmedi).
+
+**Bölüm sınırında sızıntı (purge):** Ödül t+1 kapanışıyla hesaplandığı için bir bölümün son gününün ödülü, sonraki bölümün ilk fiyatını kullanır (ör. 2020-12-31 → 2021-01-04). Simülatör her bölümün **son gününü ödül hesabından çıkarır**. Geçmişe bakan öznitelikler (ör. doğrulamanın ilk günü için 2020'nin son 60 günü) sızıntı değildir.
+
 ## 9. Sınırlamalar
 
 1. **2010-01-01 – 2013-03-31:** Bu dönemin duyuruları elde edilemedi; en eski bilinen liste kullanıldı. Bu listede EKGYO (halka arz Aralık 2010) ve TRALT (ilk fiyat Şubat 2010) gibi o tarihte işlem görmeyen hisseler var. Eğitim döneminin ilk ~3 yılında hayatta kalma yanlılığı **tamamen giderilemedi**.
@@ -362,10 +387,10 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | 4 | Temettü ve bölünme tablosu, ölçek testi, `adj_close` formül testi. ✅ Tamamlandı (§4.6) | Kritik | NFR-027, NFR-029 | 1 · Veri |
 | 4b | ENKAI ve CCOLA'nın 2011–2016 temettülerini KAP'tan doğrulayıp `olcek_hatasi` olaylarını düzeltme | Düşük (zaman kalırsa) | NFR-029 | 1 · Veri |
 | 5 | EVDS: TÜFE, fonlama maliyeti, TCMB gösterge kuru, `available_at` ile. ✅ Tamamlandı (§4.7). Açık kalan: TL dönüşümünde Yahoo USDTRY yerine TCMB kurunun kullanılması | Kritik | FR-106, NFR-023 | 1 · Veri |
-| 6 | Eğitim / doğrulama / test bölmesi; test setinin hash'i | Kritik | NFR-030 | 1 · Veri |
+| 6 | Eğitim / doğrulama / test bölmesi; test mührü ve erişim kapısı. ✅ Tamamlandı (§8b) | Kritik | NFR-030 | 1 · Veri |
 | 7 | EDA'yı v2 ile tekrar çalıştırma | Orta | — | 1 · Veri |
 | 8 | Bozuk test verisiyle kural testi. **Point-in-time testi:** t gününden sonraki veriler değiştirilir, t günü ve öncesi için üretilen özellikler yeniden hesaplanır; değişen tek bir değer bile sızıntı demektir. Özellikle düzeltilmiş fiyatlar, hafta sonu/tatil TL dönüşümü ve EVDS revizyonları için | Kritik | NFR-039, NFR-027 | 1 · Veri, 4 · Değerlendirme |
-| 9 | Simülatör: t+1 kapanış fiyatı, temettü nakit akışı, `execution_mask`, likidite sınırı, komisyon, kayma, stopaj | Kritik | NFR-029 | 3 · RL eğitimi (ortam) |
+| 9 | Simülatör: t+1 kapanış fiyatı, temettü nakit akışı, `execution_mask`, likidite sınırı, komisyon, kayma, stopaj, bölüm sonu purge (§8b) | Kritik | NFR-029 | 3 · RL eğitimi (ortam) |
 | 10 | Walk-forward backtest, baseline kıyası, duyarlılık analizleri: belirsiz üyelik dönemleri hariç; test döneminde t+1 açılış ↔ kapanış | Kritik | NFR-031 – 036 | 4 · Değerlendirme |
 | 11 | Canlı sistemde 5 dakika aralıklı yeniden deneme ve izleme | Sonra | FR-104 | Canlı sistem |
 
@@ -383,6 +408,7 @@ Sıra önceliğe göredir. “Aşama” sütunu `ai_pipeline.md`'deki aşamadır
 | NFR-026 | `karantina.csv` (neden + satır), korunum testi |
 | NFR-027 | 18:30 hizalaması, yabancı varlıklarda +1 gün, yalnızca geçmişten `ffill` |
 | NFR-028 | `bist30_secilebilir.parquet`: her gün o günkü BIST 30; `bist30_guven_gunluk.parquet`: her günün üyelik güveni |
+| NFR-030 | `07` · `data/splits/{egitim,dogrulama,test}`, `config/test_muhur.json`, `src/veri/test_erisim.py` (erişim logu) |
 
 ## Kaynaklar
 
