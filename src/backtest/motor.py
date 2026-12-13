@@ -29,18 +29,21 @@ def evren(d):
 
 
 def sinirla(w, ust=UST_SINIR):
-    """Ağırlıkları tek varlık en fazla `ust` olacak şekilde düzeltir; fazlayı diğerlerine orantılı dağıtır."""
+    """Tek varlık en fazla `ust`. Su doldurma: sınırı aşan KALICI olarak sabitlenir,
+    kalan pay yalnız sabitlenmemişlere orantılı dağıtılır. En fazla n turda tam sonuç."""
     w = np.asarray(w, dtype=float).copy()
-    for _ in range(50):
-        fazla = w > ust + 1e-12
-        if not fazla.any():
-            break
-        artik = (w[fazla] - ust).sum()
-        w[fazla] = ust
-        serbest = (~fazla) & (w > 0)
+    toplam = w.sum()
+    sabit = np.zeros(len(w), dtype=bool)
+    for _ in range(len(w)):
+        serbest = ~sabit & (w > 0)
         if not serbest.any():
             break
-        w[serbest] += artik * w[serbest] / w[serbest].sum()
+        w[serbest] = w[serbest] / w[serbest].sum() * (toplam - ust * sabit.sum())
+        asan = serbest & (w > ust)
+        if not asan.any():
+            break
+        sabit |= asan
+        w[sabit] = ust
     return w
 
 
