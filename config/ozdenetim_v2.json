@@ -1,0 +1,346 @@
+{
+  "surum": "v2",
+  "hedef": "mutlak getiri",
+  "model_dosyasi": "data/models/ozdenetim_patchtst_v2.pt",
+  "ayar": {
+    "d": 128,
+    "katman": 3,
+    "baslik": 4,
+    "ileri": 256,
+    "dropout": 0.1,
+    "proj": 64
+  },
+  "kayip": {
+    "oran": 0.4,
+    "lam": 0.1,
+    "sicaklik": 0.1,
+    "gurultu": 0.1,
+    "hedef": "mutlak"
+  },
+  "yigin": 512,
+  "epok": 40,
+  "lr": 0.001,
+  "olcek": 0.023357219994068146,
+  "en_iyi_epok": 36,
+  "dogrulama_mse": 0.7138820325092516,
+  "sabit_tahmin_mse": 0.8363378643989563,
+  "b4": {
+    "kural": "etkin rank >= 8 ve R2(4+emb) - R2(4) >= 0.01",
+    "gecti": true,
+    "probe": [
+      {
+        "temsil": "yalnız 4 öznitelik (taban)",
+        "etkin_rank": null,
+        "r2": 0.26523,
+        "fark": 0.0
+      },
+      {
+        "temsil": "SSL v1 (işaretli): yalnız embedding",
+        "etkin_rank": 66.67461,
+        "r2": 0.3655,
+        "fark": 0.10027
+      },
+      {
+        "temsil": "SSL v1 (işaretli): 4 öznitelik + embedding",
+        "etkin_rank": null,
+        "r2": 0.39307,
+        "fark": 0.12784
+      },
+      {
+        "temsil": "SSL v2 (mutlak): yalnız embedding",
+        "etkin_rank": 83.08294,
+        "r2": 0.3848,
+        "fark": 0.11957
+      },
+      {
+        "temsil": "SSL v2 (mutlak): 4 öznitelik + embedding",
+        "etkin_rank": null,
+        "r2": 0.38444,
+        "fark": 0.11921
+      }
+    ]
+  },
+  "temiz_veri": "d195e513a5734b71",
+  "egri": [
+    {
+      "epok": 1,
+      "eg_mse": 0.52398,
+      "eg_nce": 4.20341,
+      "dg_mse": 0.73559,
+      "dg_nce": 4.62534
+    },
+    {
+      "epok": 2,
+      "eg_mse": 0.50008,
+      "eg_nce": 2.8185,
+      "dg_mse": 0.73228,
+      "dg_nce": 4.20406
+    },
+    {
+      "epok": 3,
+      "eg_mse": 0.49838,
+      "eg_nce": 2.51525,
+      "dg_mse": 0.73,
+      "dg_nce": 4.01375
+    },
+    {
+      "epok": 4,
+      "eg_mse": 0.49764,
+      "eg_nce": 2.36365,
+      "dg_mse": 0.72795,
+      "dg_nce": 3.98598
+    },
+    {
+      "epok": 5,
+      "eg_mse": 0.49566,
+      "eg_nce": 2.25327,
+      "dg_mse": 0.72638,
+      "dg_nce": 3.87178
+    },
+    {
+      "epok": 6,
+      "eg_mse": 0.49607,
+      "eg_nce": 2.17142,
+      "dg_mse": 0.73178,
+      "dg_nce": 3.80621
+    },
+    {
+      "epok": 7,
+      "eg_mse": 0.49507,
+      "eg_nce": 2.11218,
+      "dg_mse": 0.72888,
+      "dg_nce": 3.78073
+    },
+    {
+      "epok": 8,
+      "eg_mse": 0.49409,
+      "eg_nce": 2.07224,
+      "dg_mse": 0.726,
+      "dg_nce": 3.7741
+    },
+    {
+      "epok": 9,
+      "eg_mse": 0.4961,
+      "eg_nce": 2.03512,
+      "dg_mse": 0.72662,
+      "dg_nce": 3.73
+    },
+    {
+      "epok": 10,
+      "eg_mse": 0.49395,
+      "eg_nce": 1.99716,
+      "dg_mse": 0.72977,
+      "dg_nce": 3.70836
+    },
+    {
+      "epok": 11,
+      "eg_mse": 0.49465,
+      "eg_nce": 1.97113,
+      "dg_mse": 0.72566,
+      "dg_nce": 3.68022
+    },
+    {
+      "epok": 12,
+      "eg_mse": 0.49382,
+      "eg_nce": 1.95096,
+      "dg_mse": 0.72825,
+      "dg_nce": 3.68957
+    },
+    {
+      "epok": 13,
+      "eg_mse": 0.49344,
+      "eg_nce": 1.93117,
+      "dg_mse": 0.72254,
+      "dg_nce": 3.68647
+    },
+    {
+      "epok": 14,
+      "eg_mse": 0.49233,
+      "eg_nce": 1.91281,
+      "dg_mse": 0.72068,
+      "dg_nce": 3.6829
+    },
+    {
+      "epok": 15,
+      "eg_mse": 0.4923,
+      "eg_nce": 1.89149,
+      "dg_mse": 0.72168,
+      "dg_nce": 3.62409
+    },
+    {
+      "epok": 16,
+      "eg_mse": 0.49074,
+      "eg_nce": 1.87251,
+      "dg_mse": 0.72205,
+      "dg_nce": 3.61196
+    },
+    {
+      "epok": 17,
+      "eg_mse": 0.48892,
+      "eg_nce": 1.85028,
+      "dg_mse": 0.71822,
+      "dg_nce": 3.55163
+    },
+    {
+      "epok": 18,
+      "eg_mse": 0.48954,
+      "eg_nce": 1.81863,
+      "dg_mse": 0.71846,
+      "dg_nce": 3.55806
+    },
+    {
+      "epok": 19,
+      "eg_mse": 0.48578,
+      "eg_nce": 1.80133,
+      "dg_mse": 0.71902,
+      "dg_nce": 3.54111
+    },
+    {
+      "epok": 20,
+      "eg_mse": 0.48795,
+      "eg_nce": 1.78881,
+      "dg_mse": 0.71826,
+      "dg_nce": 3.53243
+    },
+    {
+      "epok": 21,
+      "eg_mse": 0.48707,
+      "eg_nce": 1.77151,
+      "dg_mse": 0.7181,
+      "dg_nce": 3.52586
+    },
+    {
+      "epok": 22,
+      "eg_mse": 0.48733,
+      "eg_nce": 1.75823,
+      "dg_mse": 0.71685,
+      "dg_nce": 3.50997
+    },
+    {
+      "epok": 23,
+      "eg_mse": 0.48566,
+      "eg_nce": 1.74836,
+      "dg_mse": 0.71766,
+      "dg_nce": 3.50295
+    },
+    {
+      "epok": 24,
+      "eg_mse": 0.48547,
+      "eg_nce": 1.73639,
+      "dg_mse": 0.7167,
+      "dg_nce": 3.48661
+    },
+    {
+      "epok": 25,
+      "eg_mse": 0.48584,
+      "eg_nce": 1.72232,
+      "dg_mse": 0.71713,
+      "dg_nce": 3.49065
+    },
+    {
+      "epok": 26,
+      "eg_mse": 0.48575,
+      "eg_nce": 1.72245,
+      "dg_mse": 0.7148,
+      "dg_nce": 3.47577
+    },
+    {
+      "epok": 27,
+      "eg_mse": 0.48483,
+      "eg_nce": 1.70535,
+      "dg_mse": 0.71549,
+      "dg_nce": 3.45329
+    },
+    {
+      "epok": 28,
+      "eg_mse": 0.48451,
+      "eg_nce": 1.69876,
+      "dg_mse": 0.71589,
+      "dg_nce": 3.44369
+    },
+    {
+      "epok": 29,
+      "eg_mse": 0.48425,
+      "eg_nce": 1.69522,
+      "dg_mse": 0.71558,
+      "dg_nce": 3.44373
+    },
+    {
+      "epok": 30,
+      "eg_mse": 0.48327,
+      "eg_nce": 1.68296,
+      "dg_mse": 0.71516,
+      "dg_nce": 3.43169
+    },
+    {
+      "epok": 31,
+      "eg_mse": 0.48285,
+      "eg_nce": 1.67425,
+      "dg_mse": 0.71519,
+      "dg_nce": 3.41538
+    },
+    {
+      "epok": 32,
+      "eg_mse": 0.48363,
+      "eg_nce": 1.67164,
+      "dg_mse": 0.71426,
+      "dg_nce": 3.42505
+    },
+    {
+      "epok": 33,
+      "eg_mse": 0.48251,
+      "eg_nce": 1.65965,
+      "dg_mse": 0.71459,
+      "dg_nce": 3.42049
+    },
+    {
+      "epok": 34,
+      "eg_mse": 0.483,
+      "eg_nce": 1.65974,
+      "dg_mse": 0.71478,
+      "dg_nce": 3.41644
+    },
+    {
+      "epok": 35,
+      "eg_mse": 0.48358,
+      "eg_nce": 1.65369,
+      "dg_mse": 0.71442,
+      "dg_nce": 3.41366
+    },
+    {
+      "epok": 36,
+      "eg_mse": 0.48269,
+      "eg_nce": 1.65017,
+      "dg_mse": 0.71388,
+      "dg_nce": 3.41123
+    },
+    {
+      "epok": 37,
+      "eg_mse": 0.48194,
+      "eg_nce": 1.64999,
+      "dg_mse": 0.71399,
+      "dg_nce": 3.40393
+    },
+    {
+      "epok": 38,
+      "eg_mse": 0.48275,
+      "eg_nce": 1.64794,
+      "dg_mse": 0.71462,
+      "dg_nce": 3.40385
+    },
+    {
+      "epok": 39,
+      "eg_mse": 0.48167,
+      "eg_nce": 1.64936,
+      "dg_mse": 0.71464,
+      "dg_nce": 3.40359
+    },
+    {
+      "epok": 40,
+      "eg_mse": 0.48258,
+      "eg_nce": 1.64768,
+      "dg_mse": 0.71447,
+      "dg_nce": 3.40438
+    }
+  ]
+}

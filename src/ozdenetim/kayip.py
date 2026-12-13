@@ -22,16 +22,23 @@ def nt_xent(z1: torch.Tensor, z2: torch.Tensor, sicaklik: float = 0.1) -> torch.
 
 
 def toplam_kayip(model, x: torch.Tensor, oran: float = 0.4, lam: float = 0.1, sicaklik: float = 0.1,
-                 gurultu: float = 0.1) -> tuple[torch.Tensor, dict]:
-    """İki görünüm: farklı rastgele maske (+ küçük gürültü). Kayıp = MSE(kapalı parçalar) + λ · InfoNCE."""
+                 gurultu: float = 0.1, hedef: str = 'mutlak') -> tuple[torch.Tensor, dict]:
+    """İki görünüm: farklı rastgele maske (+ küçük gürültü). Kayıp = MSE(kapalı parçalar) + λ · InfoNCE.
+
+    hedef='isaretli': kapalı parçanın getirileri (v1 — yön tahmin edilemediği için öğrenilemedi)
+    hedef='mutlak'  : kapalı parçanın |getiri|'leri = o haftanın oynaklığı (v2 — oynaklık kümelenir)
+    """
+    assert hedef in ('isaretli', 'mutlak')
     B, n = x.shape[0], model.n
-    hedef = model.parcala(x)                                               # (B, 12, 5)
+    hedef_ = model.parcala(x)                                              # (B, 12, 5)
+    if hedef == 'mutlak':
+        hedef_ = hedef_.abs()
     m1, m2 = rastgele_maske(B, n, oran, x.device), rastgele_maske(B, n, oran, x.device)
     x2 = x + gurultu * model.olcek * torch.randn_like(x)                   # ikinci görünüm: hafif gürültülü
 
     h1, h2 = model(x, m1), model(x2, m2)
-    hata1 = ((model.yeniden_kur(h1) - hedef) ** 2).mean(dim=-1)            # (B, 12)
-    hata2 = ((model.yeniden_kur(h2) - hedef) ** 2).mean(dim=-1)
+    hata1 = ((model.yeniden_kur(h1) - hedef_) ** 2).mean(dim=-1)            # (B, 12)
+    hata2 = ((model.yeniden_kur(h2) - hedef_) ** 2).mean(dim=-1)
     mse = (hata1[m1].mean() + hata2[m2].mean()) / 2                        # YALNIZ kapalı parçalar
 
     nce = nt_xent(model.projeksiyon(h1.mean(1)), model.projeksiyon(h2.mean(1)), sicaklik)
