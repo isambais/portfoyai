@@ -1,13 +1,16 @@
 {
-  "olusturma": "2026-12-02T14:49:49+00:00",
+  "surum": 2,
+  "olusturma": "2026-12-13T16:04:31+00:00",
   "aralik": [
     "2023-01-01",
     "2025-12-31"
   ],
   "kaynak": {
-    "temiz_veri": "ab0b69652ccf0159",
+    "temiz_veri": "d195e513a5734b71",
     "makro": "c979dccc867ebed8"
   },
+  "onceki": "test_muhur_v1.json",
+  "yenileme_nedeni": "C1b: Yahoo bedelli/bedelsiz düzeltme hataları (6 olay, KAP ile doğrulandı) düzeltildi. Test seti değerlendirme için hiç okunmadı; logdaki tek kayıt erişim fonksiyonu testi.",
   "kural": "Test seti yalnızca son değerlendirmede bir kez okunur (NFR-030). Her okuma data/splits/test/erisim_log.csv dosyasına yazılır.",
   "dosyalar": {
     "bist30_guven_gunluk.parquet": {
@@ -31,8 +34,8 @@
       "satir": 749
     },
     "prices_try.parquet": {
-      "bayt": "8ac65583593749cb",
-      "icerik": "b4e8b6b73ae7d0e4",
+      "bayt": "22e6e584b2c5b744",
+      "icerik": "f49bd7a39854a99a",
       "satir": 749
     },
     "tradable_mask.parquet": {

@@ -1,0 +1,44 @@
+{
+  "olusturma": "2026-12-02T14:49:49+00:00",
+  "aralik": [
+    "2023-01-01",
+    "2025-12-31"
+  ],
+  "kaynak": {
+    "temiz_veri": "ab0b69652ccf0159",
+    "makro": "c979dccc867ebed8"
+  },
+  "kural": "Test seti yalnızca son değerlendirmede bir kez okunur (NFR-030). Her okuma data/splits/test/erisim_log.csv dosyasına yazılır.",
+  "dosyalar": {
+    "bist30_guven_gunluk.parquet": {
+      "bayt": "3a4fb6d5bfa71258",
+      "icerik": "835552ebdd7a0cec",
+      "satir": 749
+    },
+    "bist30_secilebilir.parquet": {
+      "bayt": "d664605a7ea974ab",
+      "icerik": "b2bc68f6fce36b0e",
+      "satir": 749
+    },
+    "kurumsal_islemler.parquet": {
+      "bayt": "55bef000066439d8",
+      "icerik": "e3be09fa02bef3ef",
+      "satir": 149
+    },
+    "makro_gunluk.parquet": {
+      "bayt": "ca3899964d931b63",
+      "icerik": "9cb465e05f119b11",
+      "satir": 749
+    },
+    "prices_try.parquet": {
+      "bayt": "8ac65583593749cb",
+      "icerik": "b4e8b6b73ae7d0e4",
+      "satir": 749
+    },
+    "tradable_mask.parquet": {
+      "bayt": "9b73aab88af858c5",
+      "icerik": "0d5dca96a60731a3",
+      "satir": 749
+    }
+  }
+}
