@@ -15,7 +15,7 @@ class Ayarlar(BaseSettings):
                                       env_file_encoding='utf-8', extra='ignore')
 
     uygulama_adi: str = 'PortföyAI API'
-    surum: str = '0.3.0'
+    surum: str = '0.4.0'
     ortam: str = 'gelistirme'          # gelistirme | test | canli
 
     # PostgreSQL (docker-compose.yml ile aynı değişken adları)

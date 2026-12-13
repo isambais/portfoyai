@@ -1,6 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════════
 -- PortföyAI · Veritabanı şeması · PostgreSQL 16
--- Sürüm 1.0 · Hafta 2 · Ayrıntılı açıklama: veritabani_semasi.md
+-- Sürüm 1.1 · Hafta 4 · Ayrıntılı açıklama: veritabani_semasi.md
+-- v1.1: assets.asset_type'a İP3 evrenindeki silver, commodity, crypto eklendi
 -- Bu dosyayı değiştirirken veritabani_semasi.md içindeki ER diyagramını
 -- ve veri sözlüğünü de güncelleyin. Kurallar: schema_test.sql
 -- ═══════════════════════════════════════════════════════════════════
@@ -212,7 +213,7 @@ CREATE TABLE assets (
   id smallserial PRIMARY KEY,
   symbol text NOT NULL UNIQUE,
   name text NOT NULL,
-  asset_type text NOT NULL CHECK (asset_type IN ('stock','gold','fx','fund','deposit','index')),
+  asset_type text NOT NULL CHECK (asset_type IN ('stock','gold','silver','fx','commodity','crypto','fund','deposit','index')),
   sector text,
   quote_currency text NOT NULL DEFAULT 'TRY' CHECK (quote_currency IN ('TRY','USD','EUR')),
   tradable boolean NOT NULL DEFAULT true,

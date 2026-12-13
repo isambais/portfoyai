@@ -1,0 +1,142 @@
+"""Sanal portföy uç noktaları (UC-12, UC-13 · FR-028 – FR-031 · NFR-012).
+
+Her uç nokta giriş ister. Başka bir kullanıcının portföyüne erişim → 403 (NFR-012).
+"""
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.bagimliliklar import aktif_kullanici
+from app.core.guvenlik import simdi
+from app.core.veritabani import oturum_al
+from app.modeller import Kullanici, NakitHareketi, Portfoy, PortfoyEvreni, Varlik
+
+router = APIRouter(prefix='/api/v1/portfoyler', tags=['portföy'])
+
+EN_AZ_SERMAYE = Decimal('1000')          # FR-029
+EN_AZ_VARLIK = 2                          # FR-029
+EN_FAZLA_EKLEME = Decimal('1000000')     # cash_movements CHECK
+
+
+# ── Şemalar ───────────────────────────────────────────────────────────────────
+class PortfoyIstegi(BaseModel):
+    ad: str = Field(min_length=1, max_length=40, examples=['Ana portföy'])
+    baslangic_sermayesi: Decimal = Field(examples=[100000])
+    varliklar: list[str] = Field(examples=[['THYAO', 'XAU_G', 'USDTRY']])
+
+
+class AdIstegi(BaseModel):
+    ad: str = Field(min_length=1, max_length=40)
+
+
+class ParaIstegi(BaseModel):
+    tutar: Decimal = Field(gt=0, le=EN_FAZLA_EKLEME, examples=[5000])
+
+
+class PortfoyOzeti(BaseModel):
+    id: uuid.UUID
+    ad: str
+    tur: str                    # FR-039: her zaman etiketli (sanal / gerçek)
+    nakit: Decimal
+    baslangic_sermayesi: Decimal | None
+    olusturma: datetime
+
+
+class PortfoyDetayi(PortfoyOzeti):
+    varliklar: list[str]
+
+
+def _ozet(p: Portfoy) -> PortfoyOzeti:
+    return PortfoyOzeti(id=p.id, ad=p.name, tur='sanal' if p.kind == 'virtual' else 'gerçek', nakit=p.cash,
+                        baslangic_sermayesi=p.initial_capital, olusturma=p.created_at)
+
+
+async def _sahip_olunan(db: AsyncSession, portfoy_id: uuid.UUID, k: Kullanici) -> Portfoy:
+    """Portföy yoksa 404, başkasınınsa 403 (NFR-012)."""
+    p = await db.get(Portfoy, portfoy_id)
+    if p is None or p.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Portföy bulunamadı')
+    if p.user_id != k.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'Bu portföye erişim yetkiniz yok')
+    return p
+
+
+async def _detay(db: AsyncSession, p: Portfoy) -> PortfoyDetayi:
+    semboller = await db.scalars(select(Varlik.symbol).join(PortfoyEvreni, PortfoyEvreni.asset_id == Varlik.id)
+                                 .where(PortfoyEvreni.portfolio_id == p.id).order_by(Varlik.symbol))
+    return PortfoyDetayi(**_ozet(p).model_dump(), varliklar=list(semboller))
+
+
+# ── Uç noktalar ───────────────────────────────────────────────────────────────
+@router.post('', response_model=PortfoyDetayi, status_code=status.HTTP_201_CREATED,
+             summary='Sanal portföy oluştur (FR-028, FR-029)')
+async def olustur(istek: PortfoyIstegi, k: Kullanici = Depends(aktif_kullanici),
+                  db: AsyncSession = Depends(oturum_al)):
+    eksik = []
+    if istek.baslangic_sermayesi < EN_AZ_SERMAYE:
+        eksik.append('başlangıç sermayesi en az 1.000 TL')
+    semboller = sorted({s.strip().upper() for s in istek.varliklar})
+    if len(semboller) < EN_AZ_VARLIK:
+        eksik.append('en az 2 farklı varlık')
+    if eksik:
+        raise HTTPException(422, {'mesaj': 'Portföy kurala uymuyor', 'eksik': eksik})
+
+    bulunan = (await db.scalars(select(Varlik).where(Varlik.symbol.in_(semboller), Varlik.tradable))).all()
+    bilinmeyen = sorted(set(semboller) - {v.symbol for v in bulunan})
+    if bilinmeyen:
+        raise HTTPException(422, {'mesaj': 'Bilinmeyen ya da işlem görmeyen varlık', 'varliklar': bilinmeyen})
+
+    p = Portfoy(user_id=k.id, name=istek.ad.strip(), kind='virtual',
+                initial_capital=istek.baslangic_sermayesi, cash=istek.baslangic_sermayesi)
+    db.add(p)
+    await db.flush()
+    db.add(NakitHareketi(portfolio_id=p.id, kind='initial', amount=istek.baslangic_sermayesi))
+    db.add_all([PortfoyEvreni(portfolio_id=p.id, asset_id=v.id) for v in bulunan])
+    await db.commit()
+    await db.refresh(p)
+    return await _detay(db, p)
+
+
+@router.get('', response_model=list[PortfoyOzeti], summary='Portföylerim (FR-030)')
+async def listele(k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depends(oturum_al)):
+    sonuc = await db.scalars(select(Portfoy).where(Portfoy.user_id == k.id, Portfoy.deleted_at.is_(None))
+                             .order_by(Portfoy.created_at))
+    return [_ozet(p) for p in sonuc]
+
+
+@router.get('/{portfoy_id}', response_model=PortfoyDetayi, summary='Portföy detayı')
+async def detay(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullanici),
+                db: AsyncSession = Depends(oturum_al)):
+    return await _detay(db, await _sahip_olunan(db, portfoy_id, k))
+
+
+@router.patch('/{portfoy_id}', response_model=PortfoyDetayi, summary='Yeniden adlandır (FR-030)')
+async def adlandir(portfoy_id: uuid.UUID, istek: AdIstegi, k: Kullanici = Depends(aktif_kullanici),
+                   db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    p.name = istek.ad.strip()
+    await db.commit()
+    return await _detay(db, p)
+
+
+@router.delete('/{portfoy_id}', status_code=status.HTTP_204_NO_CONTENT, summary='Sil (FR-030)')
+async def sil(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    p.deleted_at = simdi()                    # yumuşak silme: geçmiş öneriler ve işlemler kaybolmaz
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post('/{portfoy_id}/para-ekle', response_model=PortfoyDetayi, summary='Sanal bakiyeye para ekle (FR-031)')
+async def para_ekle(portfoy_id: uuid.UUID, istek: ParaIstegi, k: Kullanici = Depends(aktif_kullanici),
+                    db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    p.cash += istek.tutar
+    db.add(NakitHareketi(portfolio_id=p.id, kind='topup', amount=istek.tutar))
+    await db.commit()
+    return await _detay(db, p)

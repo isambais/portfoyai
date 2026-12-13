@@ -32,22 +32,29 @@ async def _baglan(veritabani):
 
 
 async def _test_db_hazirla() -> bool:
-    """portfoyai_test yoksa oluşturur ve schema.sql'i yükler."""
+    """portfoyai_test'i her test oturumunda SIFIRDAN kurar: güncel schema.sql + 68 varlık.
+
+    Böylece şema değişiklikleri (ör. v1.1) testlere hemen yansır.
+    """
+    from app.varlik_yukle import satirlar
     ad = ayarlar().postgres_db
     try:
         yonetim = await _baglan('postgres')
     except Exception:
         return False
     try:
-        if not await yonetim.fetchval('SELECT 1 FROM pg_database WHERE datname = $1', ad):
-            await yonetim.execute(f'CREATE DATABASE "{ad}"')
+        await yonetim.execute(f'DROP DATABASE IF EXISTS "{ad}" WITH (FORCE)')
+        await yonetim.execute(f'CREATE DATABASE "{ad}"')
     finally:
         await yonetim.close()
     b = await _baglan(ad)
     try:
-        tablo = await b.fetchval("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'")
-        if tablo == 0:
-            await b.execute(SEMA.read_text(encoding='utf-8'))
+        await b.execute(SEMA.read_text(encoding='utf-8'))
+        await b.executemany(
+            'INSERT INTO assets (symbol, name, asset_type, sector, quote_currency, tradable) '
+            'VALUES ($1, $2, $3, $4, $5, $6)',
+            [(r['symbol'], r['name'], r['asset_type'], r['sector'], r['quote_currency'], r['tradable'])
+             for r in satirlar()])
     finally:
         await b.close()
     return True

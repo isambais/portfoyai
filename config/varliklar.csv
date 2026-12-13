@@ -1,0 +1,69 @@
+sembol,yahoo,ad,tur,sektor,para_birimi,islem_gorur
+AEFES,AEFES.IS,Anadolu Efes,stock,Gıda ve İçecek,TRY,true
+AKBNK,AKBNK.IS,Akbank,stock,Banka,TRY,true
+AKSEN,AKSEN.IS,Aksa Enerji,stock,Enerji,TRY,true
+ALARK,ALARK.IS,Alarko Holding,stock,Holding,TRY,true
+ARCLK,ARCLK.IS,Arçelik,stock,Dayanıklı Tüketim,TRY,true
+ASELS,ASELS.IS,Aselsan,stock,Savunma,TRY,true
+ASTOR,ASTOR.IS,Astor Enerji,stock,Elektrik Ekipmanları,TRY,true
+BIMAS,BIMAS.IS,BİM Birleşik Mağazalar,stock,Perakende,TRY,true
+BRSAN,BRSAN.IS,Borusan Boru Sanayi,stock,Metal,TRY,true
+CCOLA,CCOLA.IS,Coca-Cola İçecek,stock,Gıda ve İçecek,TRY,true
+CIMSA,CIMSA.IS,Çimsa Çimento,stock,Çimento,TRY,true
+DOAS,DOAS.IS,Doğuş Otomotiv,stock,Otomotiv,TRY,true
+DOHOL,DOHOL.IS,Doğan Holding,stock,Holding,TRY,true
+DSTKF,DSTKF.IS,Destek Faktoring,stock,Finansal Hizmetler,TRY,true
+ECILC,ECILC.IS,Eczacıbaşı İlaç,stock,Sağlık,TRY,true
+EKGYO,EKGYO.IS,Emlak Konut GYO,stock,Gayrimenkul,TRY,true
+ENJSA,ENJSA.IS,Enerjisa Enerji,stock,Enerji,TRY,true
+ENKAI,ENKAI.IS,Enka İnşaat,stock,İnşaat,TRY,true
+EREGL,EREGL.IS,Ereğli Demir Çelik,stock,Metal,TRY,true
+FROTO,FROTO.IS,Ford Otosan,stock,Otomotiv,TRY,true
+GARAN,GARAN.IS,Garanti BBVA,stock,Banka,TRY,true
+GUBRF,GUBRF.IS,Gübre Fabrikaları,stock,Kimya,TRY,true
+HALKB,HALKB.IS,Halkbank,stock,Banka,TRY,true
+HEKTS,HEKTS.IS,Hektaş,stock,Kimya,TRY,true
+IHLAS,IHLAS.IS,İhlas Holding,stock,Holding,TRY,true
+ISCTR,ISCTR.IS,Türkiye İş Bankası (C),stock,Banka,TRY,true
+KCHOL,KCHOL.IS,Koç Holding,stock,Holding,TRY,true
+KONTR,KONTR.IS,Kontrolmatik Teknoloji,stock,Elektrik Ekipmanları,TRY,true
+KRDMD,KRDMD.IS,Kardemir (D),stock,Metal,TRY,true
+MAVI,MAVI.IS,Mavi Giyim,stock,Tekstil ve Hazır Giyim,TRY,true
+MGROS,MGROS.IS,Migros,stock,Perakende,TRY,true
+MPARK,MPARK.IS,MLP Sağlık,stock,Sağlık,TRY,true
+ODAS,ODAS.IS,Odaş Elektrik,stock,Enerji,TRY,true
+OTKAR,OTKAR.IS,Otokar,stock,Otomotiv,TRY,true
+OYAKC,OYAKC.IS,Oyak Çimento,stock,Çimento,TRY,true
+PETKM,PETKM.IS,Petkim,stock,Kimya,TRY,true
+PGSUS,PGSUS.IS,Pegasus,stock,Ulaştırma,TRY,true
+SAHOL,SAHOL.IS,Sabancı Holding,stock,Holding,TRY,true
+SASA,SASA.IS,SASA Polyester,stock,Kimya,TRY,true
+SISE,SISE.IS,Şişecam,stock,Cam,TRY,true
+SKBNK,SKBNK.IS,Şekerbank,stock,Banka,TRY,true
+SOKM,SOKM.IS,Şok Marketler,stock,Perakende,TRY,true
+TAVHL,TAVHL.IS,TAV Havalimanları,stock,Ulaştırma,TRY,true
+TCELL,TCELL.IS,Turkcell,stock,Telekomünikasyon,TRY,true
+THYAO,THYAO.IS,Türk Hava Yolları,stock,Ulaştırma,TRY,true
+TKFEN,TKFEN.IS,Tekfen Holding,stock,Holding,TRY,true
+TOASO,TOASO.IS,Tofaş,stock,Otomotiv,TRY,true
+TRALT,TRALT.IS,TRALT (eski KOZAL),stock,Madencilik,TRY,true
+TRENJ,TRENJ.IS,TRENJ (eski IPEKE),stock,Madencilik,TRY,true
+TRMET,TRMET.IS,TRMET (eski KOZAA),stock,Madencilik,TRY,true
+TSKB,TSKB.IS,Türkiye Sınai Kalkınma Bankası,stock,Banka,TRY,true
+TTKOM,TTKOM.IS,Türk Telekom,stock,Telekomünikasyon,TRY,true
+TTRAK,TTRAK.IS,Türk Traktör,stock,Otomotiv,TRY,true
+TUPRS,TUPRS.IS,Tüpraş,stock,Enerji,TRY,true
+ULKER,ULKER.IS,Ülker Bisküvi,stock,Gıda ve İçecek,TRY,true
+VAKBN,VAKBN.IS,VakıfBank,stock,Banka,TRY,true
+VESTL,VESTL.IS,Vestel,stock,Dayanıklı Tüketim,TRY,true
+YKBNK,YKBNK.IS,Yapı Kredi,stock,Banka,TRY,true
+XU030,XU030.IS,BIST 30 Endeksi,index,,TRY,false
+XU100,XU100.IS,BIST 100 Endeksi,index,,TRY,false
+USDTRY,USDTRY=X,ABD Doları,fx,,TRY,true
+EURTRY,EURTRY=X,Euro,fx,,TRY,true
+XAU_G,GC=F,Gram Altın,gold,,USD,true
+XAG_G,SI=F,Gram Gümüş,silver,,USD,true
+BRENT,BZ=F,Brent Petrol,commodity,,USD,true
+SPX,^GSPC,S&P 500,index,,USD,true
+BTC,BTC-USD,Bitcoin,crypto,,USD,true
+ETH,ETH-USD,Ethereum,crypto,,USD,true

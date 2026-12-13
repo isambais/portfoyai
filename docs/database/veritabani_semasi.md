@@ -493,7 +493,7 @@ Varlık evreni: hisse, altın, döviz, fon, mevduat, endeks.
 | `id` | smallserial | PK · zorunlu | Birincil anahtar |
 | `symbol` | text | UNIQUE · zorunlu | Kod (THYAO, XAU_TRY_G, USDTRY, XU100…) |
 | `name` | text | zorunlu | Görünen ad (Gram altın, Türk Hava Yolları…) |
-| `asset_type` | text | zorunlu · `stock,gold,fx,fund,deposit,index` | Tür; masraf ve vergi oranı buna göre seçilir (FR-084) |
+| `asset_type` | text | zorunlu · `stock,gold,silver,fx,commodity,crypto,fund,deposit,index` (v1.1) | Tür; masraf ve vergi oranı buna göre seçilir (FR-084) |
 | `sector` | text |  | Sektör; yoğunlaşma uyarısı için (FR-045) |
 | `quote_currency` | text | zorunlu · varsayılan `'TRY'` · `TRY,USD,EUR` | Fiyatın orijinal para birimi; tüm fiyatlar ayrıca TL’ye çevrilir |
 | `tradable` | boolean | zorunlu · varsayılan `true` | Portföye alınabilir mi (endeksler hayır) |
