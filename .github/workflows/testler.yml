@@ -27,6 +27,19 @@ jobs:
 
   backend-testleri:
     runs-on: ubuntu-latest
+    # Gerçek PostgreSQL 16: entegrasyon testleri (db) CI'da da çalışır
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: portfoyai
+          POSTGRES_USER: portfoyai
+          POSTGRES_PASSWORD: ci-sifresi
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U portfoyai" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      POSTGRES_PASSWORD: ci-sifresi
     defaults:
       run:
         working-directory: backend
@@ -42,5 +55,13 @@ jobs:
       - name: Bağımlılıklar
         run: pip install -r requirements.txt
 
-      - name: Backend testleri
+      - name: Şemayı yükle
+        run: psql -v ON_ERROR_STOP=1 -q -f ../docs/database/schema.sql
+        env:
+          PGHOST: localhost
+          PGUSER: portfoyai
+          PGPASSWORD: ci-sifresi
+          PGDATABASE: portfoyai
+
+      - name: Backend testleri (db dahil)
         run: python -m pytest

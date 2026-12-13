@@ -1,17 +1,34 @@
-"""Uygulama ayarları: değerler ortam değişkenlerinden ya da backend/.env dosyasından okunur.
+"""Uygulama ayarları: değerler ortam değişkenlerinden ya da .env dosyalarından okunur.
 
 Gizli bilgiler (veritabanı şifresi, JWT anahtarı) koda yazılmaz (NFR-016).
+Okuma sırası: proje kökündeki .env (docker compose ile ortak), sonra backend/.env (varsa üstüne yazar).
 """
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND = Path(__file__).resolve().parents[2]          # .../portfoyai/backend
 
 
 class Ayarlar(BaseSettings):
-    model_config = SettingsConfigDict(env_file='.env', env_file_encoding='utf-8', extra='ignore')
+    model_config = SettingsConfigDict(env_file=(BACKEND.parent / '.env', BACKEND / '.env'),
+                                      env_file_encoding='utf-8', extra='ignore')
 
     uygulama_adi: str = 'PortföyAI API'
-    surum: str = '0.1.0'
+    surum: str = '0.2.0'
     ortam: str = 'gelistirme'          # gelistirme | test | canli
+
+    # PostgreSQL (docker-compose.yml ile aynı değişken adları)
+    postgres_user: str = 'portfoyai'
+    postgres_password: str = ''
+    postgres_db: str = 'portfoyai'
+    postgres_host: str = 'localhost'
+    postgres_port: int = 5432
+
+    @property
+    def veritabani_url(self) -> str:
+        return (f'postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}'
+                f'@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}')
 
 
 @lru_cache
