@@ -6,7 +6,7 @@ Swagger:                           http://localhost:8000/docs
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
-from app.api import saglik
+from app.api import kimlik, saglik
 from app.core.ayarlar import ayarlar
 from app.core.veritabani import motor
 
@@ -27,6 +27,7 @@ def uygulama_olustur() -> FastAPI:
         lifespan=yasam_dongusu,
     )
     app.include_router(saglik.router)
+    app.include_router(kimlik.router)
     return app
 
 

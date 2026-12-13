@@ -1,6 +1,6 @@
 """Uygulama ayarları: değerler ortam değişkenlerinden ya da .env dosyalarından okunur.
 
-Gizli bilgiler (veritabanı şifresi, JWT anahtarı) koda yazılmaz (NFR-016).
+Gizli bilgiler (veritabanı şifresi, anahtarlar) koda yazılmaz (NFR-016).
 Okuma sırası: proje kökündeki .env (docker compose ile ortak), sonra backend/.env (varsa üstüne yazar).
 """
 from functools import lru_cache
@@ -15,7 +15,7 @@ class Ayarlar(BaseSettings):
                                       env_file_encoding='utf-8', extra='ignore')
 
     uygulama_adi: str = 'PortföyAI API'
-    surum: str = '0.2.0'
+    surum: str = '0.3.0'
     ortam: str = 'gelistirme'          # gelistirme | test | canli
 
     # PostgreSQL (docker-compose.yml ile aynı değişken adları)
@@ -24,6 +24,12 @@ class Ayarlar(BaseSettings):
     postgres_db: str = 'portfoyai'
     postgres_host: str = 'localhost'
     postgres_port: int = 5432
+
+    # Anahtarlar: her biri base64 kodlu 32 bayt. Üretmek için:
+    #   python -c "import secrets,base64;print(base64.b64encode(secrets.token_bytes(32)).decode())"
+    veri_anahtari: str = ''            # AES-256-GCM: e-posta ve telefon şifreleme (NFR-017)
+    hmac_anahtari: str = ''            # HMAC-SHA256: e-posta/telefon arama özeti, kod özeti
+    jwt_anahtari: str = ''             # JWT imzası (HS256)
 
     @property
     def veritabani_url(self) -> str:

@@ -1,0 +1,310 @@
+"""Kayıt, giriş ve oturum uç noktaları (UC-01, UC-02 · FR-001 – FR-010).
+
+Akış:  kayit → kayit/dogrula  ·  giris → giris/dogrula → (erişim + yenileme token'ı)
+       yenile (token yenileme)  ·  cikis  ·  ben (giriş yapmış kullanıcı)
+"""
+import hashlib
+import hmac
+import uuid
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.bagimliliklar import aktif_kullanici
+from app.core import bildirim
+from app.core.guvenlik import (ERISIM_SURESI, KILIT_ESIGI, KILIT_SURESI, KOD_DENEME_SINIRI, KOD_SURESI,
+                               SAHTE_OZET, TEKRAR_BEKLEME, YENILEME_SURESI, coz, eposta_normal,
+                               erisim_token_uret, kod_ozeti, kod_uret, ozet, sifre_dogru, sifre_eksikleri,
+                               sifre_hashle, sifrele, simdi, telefon_maskele, telefon_normal,
+                               yenileme_ozeti, yenileme_token_uret)
+from app.core.veritabani import oturum_al
+from app.modeller import DogrulamaKodu, GirisOturumu, Kullanici, KullaniciOnayi, OnayBelgesi
+
+router = APIRouter(prefix='/api/v1/auth', tags=['kimlik'])
+
+HATALI = 'Bilgiler hatalı'                                   # FR-009: hangisinin yanlış olduğu söylenmez
+METINLER = Path(__file__).resolve().parents[1] / 'metinler'
+BELGELER = {'kvkk': ('1.0', METINLER / 'kvkk_v1.md'),
+            'disclaimer': ('1.0', METINLER / 'yatirim_tavsiyesi_degildir_v1.md')}
+
+
+# ── İstek / yanıt şemaları ────────────────────────────────────────────────────
+class KayitIstegi(BaseModel):
+    ad_soyad: str = Field(min_length=2, max_length=80, examples=['Isam B.'])
+    eposta: EmailStr = Field(examples=['isam@ornek.com'])
+    telefon: str = Field(examples=['0532 123 45 67'])
+    sifre: str = Field(max_length=128, examples=['Portfoy2026'])
+    kvkk_onay: bool
+    tavsiye_degil_onay: bool
+
+
+class EpostaKodIstegi(BaseModel):
+    eposta: EmailStr
+    kod: str = Field(pattern=r'^\d{6}$')
+
+
+class EpostaIstegi(BaseModel):
+    eposta: EmailStr
+
+
+class GirisIstegi(BaseModel):
+    kimlik: str = Field(description='E-posta ya da telefon', examples=['isam@ornek.com'])
+    sifre: str = Field(max_length=128)
+
+
+class GirisKodIstegi(BaseModel):
+    kimlik: str
+    kod: str = Field(pattern=r'^\d{6}$')
+    cihaz: str | None = Field(default=None, max_length=80, examples=['Android · Pixel 7'])
+
+
+class YenilemeIstegi(BaseModel):
+    yenileme_token: str
+
+
+class Mesaj(BaseModel):
+    mesaj: str
+
+
+class KayitYaniti(BaseModel):
+    kullanici_id: uuid.UUID
+    mesaj: str
+
+
+class TokenYaniti(BaseModel):
+    erisim_token: str
+    yenileme_token: str
+    token_turu: str = 'bearer'
+    sure_sn: int = int(ERISIM_SURESI.total_seconds())
+
+
+class BenYaniti(BaseModel):
+    id: uuid.UUID
+    ad_soyad: str
+    eposta: str
+    telefon: str                     # maskeli
+    eposta_dogrulandi: bool
+    rol: str
+    risk_profili: str
+    dil: str
+    tema: str
+
+
+class OnayMetni(BaseModel):
+    tur: str
+    surum: str
+    metin: str
+
+
+# ── Yardımcılar ───────────────────────────────────────────────────────────────
+def _kimlik_coz(kimlik: str) -> tuple[str, bytes]:
+    """'@' varsa e-posta, yoksa telefon. Dönen: (kod kanalı, arama özeti)."""
+    if '@' in kimlik:
+        return 'email', ozet(eposta_normal(kimlik))
+    return 'sms', ozet(telefon_normal(kimlik))
+
+
+async def _kullanici_bul(db: AsyncSession, kimlik: str) -> tuple[Kullanici | None, str]:
+    try:
+        kanal, h = _kimlik_coz(kimlik)
+    except ValueError:
+        return None, 'email'
+    sutun = Kullanici.email_hash if kanal == 'email' else Kullanici.phone_hash
+    return await db.scalar(select(Kullanici).where(sutun == h)), kanal
+
+
+async def _kod_gonder(db: AsyncSession, k: Kullanici, amac: str, kanal: str) -> None:
+    """FR-008: yeni kod en erken 60 sn sonra; kod 5 dk geçerli."""
+    son = await db.scalar(select(DogrulamaKodu)
+                          .where(DogrulamaKodu.user_id == k.id, DogrulamaKodu.purpose == amac,
+                                 DogrulamaKodu.channel == kanal)
+                          .order_by(DogrulamaKodu.sent_at.desc()).limit(1))
+    t = simdi()
+    if son and t - son.sent_at < TEKRAR_BEKLEME:
+        kalan = int((TEKRAR_BEKLEME - (t - son.sent_at)).total_seconds()) + 1
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, f'Yeni kod için {kalan} saniye bekleyin')
+    kod = kod_uret()
+    db.add(DogrulamaKodu(user_id=k.id, channel=kanal, purpose=amac, code_hash=kod_ozeti(kod, k.id, amac),
+                         sent_at=t, expires_at=t + KOD_SURESI))
+    alici = coz(k.email_enc) if kanal == 'email' else coz(k.phone_enc)
+    bildirim.kod_gonder(kanal, alici, kod, amac)
+
+
+async def _kod_dogru(db: AsyncSession, k: Kullanici, amac: str, kanal: str, kod: str) -> bool:
+    """Son kodu kontrol eder: süresi dolmuş, kullanılmış ya da 5 kez yanlış girilmişse geçersiz."""
+    son = await db.scalar(select(DogrulamaKodu)
+                          .where(DogrulamaKodu.user_id == k.id, DogrulamaKodu.purpose == amac,
+                                 DogrulamaKodu.channel == kanal)
+                          .order_by(DogrulamaKodu.sent_at.desc()).limit(1))
+    t = simdi()
+    if son is None or son.used_at or son.expires_at <= t or son.attempts >= KOD_DENEME_SINIRI:
+        return False
+    if not hmac.compare_digest(son.code_hash, kod_ozeti(kod, k.id, amac)):
+        son.attempts += 1
+        return False
+    son.used_at = t                                              # tek kullanımlık
+    return True
+
+
+async def _hatali_deneme(db: AsyncSession, k: Kullanici) -> None:
+    """FR-009: 5. hatalı denemede hesap 15 dk kilitlenir."""
+    k.failed_logins += 1
+    if k.failed_logins >= KILIT_ESIGI:
+        k.locked_until = simdi() + KILIT_SURESI
+        k.failed_logins = 0
+    await db.commit()
+
+
+def _kilitli_mi(k: Kullanici) -> None:
+    if k.locked_until and k.locked_until > simdi():
+        dk = int((k.locked_until - simdi()).total_seconds() // 60) + 1
+        raise HTTPException(status.HTTP_423_LOCKED,
+                            f'Çok fazla hatalı deneme. {dk} dakika sonra tekrar deneyin')
+
+
+async def _oturum_ac(db: AsyncSession, k: Kullanici, cihaz: str | None) -> TokenYaniti:
+    token, h = yenileme_token_uret()
+    db.add(GirisOturumu(user_id=k.id, refresh_token_hash=h, device_label=cihaz,
+                        expires_at=simdi() + YENILEME_SURESI))
+    await db.commit()
+    return TokenYaniti(erisim_token=erisim_token_uret(k.id, k.role), yenileme_token=token)
+
+
+async def _onay_belgesi_idleri(db: AsyncSession) -> list[int]:
+    """Metin dosyalarının SHA-256'sı ile belge kaydı (yoksa oluşturulur). FR-005: hangi sürüm onaylandı."""
+    idler = []
+    for tur, (surum, yol) in BELGELER.items():
+        await db.execute(pg_insert(OnayBelgesi)
+                         .values(kind=tur, version=surum,
+                                 body_sha256=hashlib.sha256(yol.read_bytes()).hexdigest(), published_at=simdi())
+                         .on_conflict_do_nothing(index_elements=['kind', 'version']))
+        idler.append(await db.scalar(select(OnayBelgesi.id)
+                                     .where(OnayBelgesi.kind == tur, OnayBelgesi.version == surum)))
+    return idler
+
+
+# ── Uç noktalar ───────────────────────────────────────────────────────────────
+@router.get('/onay-metinleri', response_model=list[OnayMetni], summary='KVKK ve "tavsiye değildir" metinleri')
+async def onay_metinleri():
+    return [OnayMetni(tur=t, surum=s, metin=y.read_text(encoding='utf-8')) for t, (s, y) in BELGELER.items()]
+
+
+@router.post('/kayit', response_model=KayitYaniti, status_code=status.HTTP_201_CREATED,
+             summary='Kayıt ol (FR-001, 002, 003, 005)')
+async def kayit(istek: KayitIstegi, db: AsyncSession = Depends(oturum_al)):
+    eksik = sifre_eksikleri(istek.sifre)
+    if eksik:
+        raise HTTPException(422, {'mesaj': 'Şifre kurala uymuyor', 'eksik': eksik})          # FR-002
+    if not (istek.kvkk_onay and istek.tavsiye_degil_onay):
+        raise HTTPException(422, {'mesaj': 'KVKK ve "yatırım tavsiyesi değildir" onayları gerekli'})  # FR-005
+    try:
+        telefon = telefon_normal(istek.telefon)
+    except ValueError as e:
+        raise HTTPException(422, {'mesaj': str(e)})
+    eposta = eposta_normal(istek.eposta)
+    e_ozet, t_ozet = ozet(eposta), ozet(telefon)
+
+    var = await db.scalar(select(Kullanici.id).where((Kullanici.email_hash == e_ozet) |
+                                                     (Kullanici.phone_hash == t_ozet)))
+    if var:
+        raise HTTPException(status.HTTP_409_CONFLICT, 'Bu bilgiyle kayıtlı bir hesap var')       # FR-001
+
+    k = Kullanici(full_name=istek.ad_soyad.strip(), email_enc=sifrele(eposta), email_hash=e_ozet,
+                  phone_enc=sifrele(telefon), phone_hash=t_ozet, password_hash=sifre_hashle(istek.sifre))
+    db.add(k)
+    try:
+        await db.flush()
+    except IntegrityError:                     # aynı anda iki kayıt: veritabanındaki UNIQUE son sözü söyler
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, 'Bu bilgiyle kayıtlı bir hesap var')
+    for belge_id in await _onay_belgesi_idleri(db):
+        db.add(KullaniciOnayi(user_id=k.id, document_id=belge_id))
+    await _kod_gonder(db, k, 'register', 'email')                                          # FR-003
+    await db.commit()
+    return KayitYaniti(kullanici_id=k.id, mesaj='Doğrulama kodu e-posta adresinize gönderildi')
+
+
+@router.post('/kayit/dogrula', response_model=Mesaj, summary='E-posta kodunu doğrula (FR-003)')
+async def kayit_dogrula(istek: EpostaKodIstegi, db: AsyncSession = Depends(oturum_al)):
+    k, _ = await _kullanici_bul(db, istek.eposta)
+    if k is None or not await _kod_dogru(db, k, 'register', 'email', istek.kod):
+        await db.commit()                                         # yanlış deneme sayısı kaydedilsin
+        raise HTTPException(400, 'Kod hatalı veya süresi dolmuş')
+    k.email_verified_at = simdi()
+    k.status = 'active'
+    await db.commit()
+    return Mesaj(mesaj='E-posta doğrulandı, giriş yapabilirsiniz')
+
+
+@router.post('/kayit/kod-tekrar', response_model=Mesaj, summary='Kayıt kodunu tekrar gönder (FR-008)')
+async def kayit_kod_tekrar(istek: EpostaIstegi, db: AsyncSession = Depends(oturum_al)):
+    k, _ = await _kullanici_bul(db, istek.eposta)
+    if k is not None and k.status == 'pending':
+        await _kod_gonder(db, k, 'register', 'email')
+        await db.commit()
+    return Mesaj(mesaj='Hesap varsa ve doğrulanmamışsa yeni kod gönderildi')   # hesap varlığı sızdırılmaz
+
+
+@router.post('/giris', response_model=Mesaj, summary='Giriş 1. adım: şifre (FR-006, 007, 009)')
+async def giris(istek: GirisIstegi, db: AsyncSession = Depends(oturum_al)):
+    k, kanal = await _kullanici_bul(db, istek.kimlik)
+    if k is None:
+        sifre_dogru(istek.sifre, SAHTE_OZET)                     # süre farkından bilgi sızmasın
+        raise HTTPException(401, HATALI)
+    _kilitli_mi(k)
+    if not sifre_dogru(istek.sifre, k.password_hash):
+        await _hatali_deneme(db, k)
+        raise HTTPException(401, HATALI)
+    if k.status != 'active':
+        raise HTTPException(403, 'E-posta adresiniz henüz doğrulanmadı')
+    k.failed_logins = 0
+    await _kod_gonder(db, k, 'login', kanal)                      # FR-007: girişte kullanılan kanala
+    await db.commit()
+    yer = 'e-posta adresinize' if kanal == 'email' else 'telefonunuza'
+    return Mesaj(mesaj=f'Giriş kodu {yer} gönderildi')
+
+
+@router.post('/giris/dogrula', response_model=TokenYaniti, summary='Giriş 2. adım: kod → token (FR-007)')
+async def giris_dogrula(istek: GirisKodIstegi, db: AsyncSession = Depends(oturum_al)):
+    k, kanal = await _kullanici_bul(db, istek.kimlik)
+    if k is None:
+        raise HTTPException(401, HATALI)
+    _kilitli_mi(k)
+    if not await _kod_dogru(db, k, 'login', kanal, istek.kod):
+        await _hatali_deneme(db, k)                               # FR-009: hatalı kod da sayılır
+        raise HTTPException(401, HATALI)
+    k.failed_logins = 0
+    return await _oturum_ac(db, k, istek.cihaz)
+
+
+@router.post('/yenile', response_model=TokenYaniti, summary='Token yenile (NFR-011)')
+async def yenile(istek: YenilemeIstegi, db: AsyncSession = Depends(oturum_al)):
+    o = await db.scalar(select(GirisOturumu)
+                        .where(GirisOturumu.refresh_token_hash == yenileme_ozeti(istek.yenileme_token)))
+    if o is None or o.revoked_at or o.expires_at <= simdi():
+        raise HTTPException(401, 'Oturum geçersiz, tekrar giriş yapın')
+    k = await db.get(Kullanici, o.user_id)
+    o.revoked_at = simdi()                                        # rotasyon: eski token bir daha çalışmaz
+    return await _oturum_ac(db, k, o.device_label)
+
+
+@router.post('/cikis', status_code=status.HTTP_204_NO_CONTENT, summary='Çıkış')
+async def cikis(istek: YenilemeIstegi, db: AsyncSession = Depends(oturum_al)):
+    o = await db.scalar(select(GirisOturumu)
+                        .where(GirisOturumu.refresh_token_hash == yenileme_ozeti(istek.yenileme_token)))
+    if o and o.revoked_at is None:
+        o.revoked_at = simdi()
+        await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get('/ben', response_model=BenYaniti, summary='Giriş yapmış kullanıcı (token gerekir)')
+async def ben(k: Kullanici = Depends(aktif_kullanici)):
+    return BenYaniti(id=k.id, ad_soyad=k.full_name, eposta=coz(k.email_enc),
+                     telefon=telefon_maskele(coz(k.phone_enc)), eposta_dogrulandi=k.email_verified_at is not None,
+                     rol=k.role, risk_profili=k.risk_profile, dil=k.language, tema=k.theme)
