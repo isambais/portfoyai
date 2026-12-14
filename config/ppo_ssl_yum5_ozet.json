@@ -1,0 +1,35 @@
+{
+  "teshis": {
+    "puruz_4oznitelik": 0.17552902004396198,
+    "puruz_ssl": 1.0785924082363345,
+    "oran": 6.144809604509821,
+    "kural": "oran >= 1.5 ise dene"
+  },
+  "yumusatma": {
+    "tur": "nedensel ortalama",
+    "gun": 5
+  },
+  "bant": 0.1,
+  "sicaklik": 1.0,
+  "adim": 300000,
+  "dogrulama_usd_sharpe": {
+    "ssl_yum": 0.6154370490242168,
+    "ssl": 0.12441990320099969,
+    "basit": 0.4968362624128556
+  },
+  "dogrulama_devir": {
+    "PPO basit": 41.332615655627826,
+    "PPO ssl": 99.61854597476427,
+    "PPO ssl_yum": 31.842043885566863
+  },
+  "hedef2": {
+    "kural": "iyilesme >= %15 ve p < 0.05 (blok bootstrap, 20 gün, 5000)",
+    "iyilesme": 0.23871201758781369,
+    "p": 0.4046,
+    "aralik90": [
+      0.03646685065833355,
+      1.9902213873549985
+    ],
+    "gecti": false
+  }
+}
