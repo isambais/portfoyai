@@ -1,0 +1,22 @@
+{
+  "ssl": "v2",
+  "pca_bilesen": 8,
+  "pca_aciklanan": 0.4684392809867859,
+  "bant": 0.1,
+  "sicaklik": 1.0,
+  "adim": 300000,
+  "dogrulama_usd_sharpe": {
+    "ssl": 0.12441990320099969,
+    "basit": 0.4968362624128556
+  },
+  "hedef2": {
+    "kural": "iyilesme >= %15 ve p < 0.05 (blok bootstrap, 20 gün, 5000)",
+    "iyilesme": -0.7495756396750071,
+    "p": 1.0,
+    "aralik90": [
+      -8.155715557600018,
+      -0.24851998767707287
+    ],
+    "gecti": false
+  }
+}
