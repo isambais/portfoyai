@@ -214,12 +214,19 @@ export function OtpStep({
   target,
   onVerified,
   onFail,
+  onSubmit,
+  onResend,
 }: {
   kind: 'email' | 'sms';
   target: string;
-  onVerified: () => void;
+  onVerified?: () => void;
   onFail?: () => string | null; // yanlış kodda ek mesaj (ör. kalan deneme)
+  // Gerçek API: kodu sunucuya gönderir; hata mesajı ya da (başarılıysa) null döner.
+  // Verilmezse ekran demo modunda çalışır (şifre sıfırlama gibi henüz backend'i olmayan akışlar).
+  onSubmit?: (code: string) => Promise<string | null>;
+  onResend?: () => Promise<string | null>;
 }) {
+  const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [ttl, setTtl] = useState(CODE_TTL_SEC);
@@ -239,13 +246,23 @@ export function OtpStep({
 
   const expired = ttl === 0;
 
-  function verify(c: string) {
+  async function verify(c: string) {
     if (expired) return setError('Kodun süresi doldu. Yeni kod iste.');
+    if (onSubmit) {
+      setBusy(true);
+      const hata = await onSubmit(c);
+      setBusy(false);
+      if (hata) {
+        setError(hata);
+        setCode('');
+      } else setError(null);
+      return;
+    }
     if (used) return setError('Bu kod daha önce kullanıldı. Yeni kod iste.');
     if (c === DEMO.code) {
       setUsed(true);
       setError(null);
-      onVerified();
+      onVerified?.();
     } else {
       const extra = onFail?.();
       setError('Kod hatalı.' + (extra ? ' ' + extra : ''));
@@ -253,7 +270,11 @@ export function OtpStep({
     }
   }
 
-  function again() {
+  async function again() {
+    if (onResend) {
+      const hata = await onResend();
+      if (hata) return setError(hata);
+    }
     setTtl(CODE_TTL_SEC);
     setResend(RESEND_SEC);
     setUsed(false);
@@ -291,7 +312,7 @@ export function OtpStep({
             const c = t.replace(/\D/g, '').slice(0, 6);
             setCode(c);
             setError(null);
-            if (c.length === 6) verify(c);
+            if (c.length === 6 && !busy) verify(c);
           }}
           keyboardType="number-pad"
           textContentType="oneTimeCode"
@@ -319,7 +340,7 @@ export function OtpStep({
 
       <View style={s.demo}>
         <Ionicons name="flask-outline" size={14} color={colors.text.secondary} />
-        <Text style={s.demoText}>Demo: kod her zaman {DEMO.code}</Text>
+        <Text style={s.demoText}>{onSubmit ? 'Geliştirme: kod backend terminalinde yazar' : `Demo: kod her zaman ${DEMO.code}`}</Text>
       </View>
     </View>
   );

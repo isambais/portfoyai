@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { kimlikApi } from '@/api/kimlik';
 import { GradientBg } from '@/components/gradient-bg';
 import { ScreenHeader } from '@/components/screen-header';
 import { mockAccount, mockAlarms } from '@/data/mock';
@@ -336,7 +337,8 @@ function SheetFrame({ visible, onClose, children }: { visible: boolean; onClose:
 }
 
 // Çıkış / hesap silme sonrası karşılama ekranına dön; geri tuşu uygulamaya dönmesin
-function signOut() {
+async function signOut() {
+  await kimlikApi.cikis(); // sunucuda yenileme token'ı iptal + telefondaki token'lar silinir
   if (router.canDismiss()) router.dismissAll();
   router.replace('/hosgeldin');
 }

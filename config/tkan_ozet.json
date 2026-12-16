@@ -1,0 +1,44 @@
+{
+  "referans_sharpe": 0.6154370490242168,
+  "karsilastirma": {
+    "T1 PPO-TKAN": {
+      "sharpe": 0.31281518249579,
+      "iyilesme": -0.49171863638732444,
+      "p": 1.0,
+      "aralik90": [
+        -5.47929194220429,
+        -0.1797238135004938
+      ],
+      "gecti": false
+    },
+    "T2 SAC-TKAN": {
+      "sharpe": 0.6341866516615295,
+      "iyilesme": 0.030465508482208643,
+      "p": 0.7404,
+      "aralik90": [
+        -0.15070512919942142,
+        0.815513734498046
+      ],
+      "gecti": false
+    },
+    "T3 TD3-TKAN": {
+      "sharpe": 0.3463741687699905,
+      "iyilesme": -0.43718992979189164,
+      "p": 1.0,
+      "aralik90": [
+        -4.34049646638886,
+        -0.14875746784043656
+      ],
+      "gecti": false
+    }
+  },
+  "secim_kurali": "dogrulama ortalama USD Sharpe en yuksek",
+  "rl_test_adayi": "T2 SAC-TKAN",
+  "dogrulama_sharpe": {
+    "PPO MLP (referans)": 0.6154370490242168,
+    "T1 PPO-TKAN": 0.31281518249579,
+    "T2 SAC-TKAN": 0.6341866516615295,
+    "T3 TD3-TKAN": 0.3463741687699905
+  },
+  "deneme_sayisi_bu_defter": 3
+}

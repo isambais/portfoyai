@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { ApiHatasi, hataMetni } from '@/api/istemci';
+import { kimlikApi } from '@/api/kimlik';
 import { AuthScreen, authStyles as a, Field, InfoBox, LinkButton, PrimaryButton, Segmented } from '@/components/auth-ui';
-import { DEMO, digits, emailOk, lockLeftSec, mmss, phoneOk, prettyPhone, registerFail } from '@/utils/auth';
+import { digits, emailOk, phoneOk, prettyPhone } from '@/utils/auth';
 
-// UC-02 Giriş yap (FR-006, 009, 010)
-// Akış:  e-posta/telefon + şifre → (doğruysa) seçilen kanala kod → /dogrula
-// Hatalı denemede HANGİ bilginin yanlış olduğu söylenmez (FR-009).
+// UC-02 Giriş yap (FR-006, 009, 010) — backend: POST /api/v1/auth/giris
+// Akış:  e-posta/telefon + şifre → (doğruysa) aynı kanala kod → /dogrula
+// Hatalı denemede HANGİ bilginin yanlış olduğu söylenmez (FR-009); 5 hatada kilit sunucuda tutulur (423).
 
 type Mode = 'email' | 'phone';
 
@@ -18,34 +20,26 @@ export default function LoginScreen() {
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [lock, setLock] = useState(lockLeftSec());
+  const [locked, setLocked] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  // Kilitliyken geri sayım
-  useEffect(() => {
-    if (lock <= 0) return;
-    const t = setInterval(() => setLock(lockLeftSec()), 1000);
-    return () => clearInterval(t);
-  }, [lock]);
-
-  const ident = mode === 'email' ? email : phone;
+  const ident = mode === 'email' ? email.trim() : digits(phone);
   const formOk = (mode === 'email' ? emailOk(email) : phoneOk(phone)) && pass.length > 0;
-  const locked = lock > 0;
 
-  function submit() {
-    if (locked) return;
-    const right = (mode === 'email' ? email.trim().toLowerCase() === DEMO.email : digits(phone) === DEMO.phone) && pass === DEMO.password;
-    if (!right) {
-      const r = registerFail();
-      if (r.locked) {
-        setLock(lockLeftSec());
-        setError(null);
-      } else {
-        setError(`Bilgiler hatalı. ${r.left} deneme hakkın kaldı.`);
-      }
-      return;
-    }
+  async function submit() {
+    if (!formOk || busy) return;
+    setBusy(true);
     setError(null);
-    router.push({ pathname: '/dogrula', params: { amac: 'giris', kanal: mode === 'email' ? 'email' : 'sms', hedef: mode === 'email' ? email.trim() : digits(phone) } });
+    try {
+      await kimlikApi.giris(ident, pass);
+      setLocked(null);
+      router.push({ pathname: '/dogrula', params: { amac: 'giris', kanal: mode === 'email' ? 'email' : 'sms', hedef: ident } });
+    } catch (e) {
+      if (e instanceof ApiHatasi && e.durum === 423) setLocked(e.message);
+      else setError(e instanceof ApiHatasi && e.durum === 401 ? 'Bilgiler hatalı.' : hataMetni(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -54,7 +48,7 @@ export default function LoginScreen() {
       sub="Giriş yapınca güvenliğin için bir doğrulama kodu göndereceğiz."
       footer={
         <>
-          <PrimaryButton label={locked ? `Kilitli · ${mmss(lock)}` : 'Giriş yap'} onPress={submit} disabled={!formOk || locked} icon={locked ? 'lock-closed' : 'arrow-forward'} />
+          <PrimaryButton label={busy ? 'Kontrol ediliyor…' : 'Giriş yap'} onPress={submit} disabled={!formOk || busy} icon={locked ? 'lock-closed' : 'arrow-forward'} />
           <LinkButton label="Hesabın yok mu? Kayıt ol" onPress={() => router.replace('/kayit')} />
         </>
       }
@@ -87,20 +81,12 @@ export default function LoginScreen() {
       </View>
 
       {locked ? (
-        <InfoBox tone="error">
-          Çok fazla hatalı deneme yapıldı. Hesabını korumak için girişi {mmss(lock)} süreyle kilitledik. Şifreni hatırlamıyorsan sıfırlayabilirsin.
+        <InfoBox tone="error" icon="lock-closed">
+          {locked}. Şifreni hatırlamıyorsan sıfırlayabilirsin.
         </InfoBox>
       ) : (
         error && <InfoBox tone="error" icon="alert-circle">{error}</InfoBox>
       )}
-
-      <View style={[a.card, { marginTop: spacing8 }]}>
-        <Text style={a.small}>
-          <Text style={a.bold}>Demo hesap:</Text> {DEMO.email} · 0{prettyPhone(DEMO.phone)} · şifre {DEMO.password}
-        </Text>
-      </View>
     </AuthScreen>
   );
 }
-
-const spacing8 = 8;

@@ -3,10 +3,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ApiHatasi, hataMetni } from '@/api/istemci';
+import { kimlikApi } from '@/api/kimlik';
 import { AuthScreen, authStyles as a, Check, Field, InfoBox, LinkButton, PrimaryButton, Rules } from '@/components/auth-ui';
 import { colors, spacing } from '@/theme';
 import {
-  alreadyRegistered,
   digits,
   emailOk,
   KVKK_CURRENT,
@@ -18,8 +19,9 @@ import {
   prettyPhone,
 } from '@/utils/auth';
 
-// UC-01 Kayıt ol + UC-03 KVKK onayı (FR-001, 002, 005 · NFR-016, NFR-020)
-// 4 adım:  ① Bilgiler → ② Onaylar → ③ E-posta kodu → ④ SMS kodu   (③④ /dogrula ekranında)
+// UC-01 Kayıt ol + UC-03 KVKK onayı (FR-001, 002, 005 · NFR-016, NFR-020) — backend: POST /api/v1/auth/kayit
+// 3 adım:  ① Bilgiler → ② Onaylar → ③ E-posta kodu (/dogrula ekranında)
+// Aynı e-posta/telefonla ikinci hesap (FR-001) ve şifre kuralı (FR-002) sunucuda da kontrol edilir.
 
 export default function SignupScreen() {
   const [step, setStep] = useState<1 | 2>(1);
@@ -32,6 +34,8 @@ export default function SignupScreen() {
   const [kvkk, setKvkk] = useState(false);
   const [risk, setRisk] = useState(false);
   const [openText, setOpenText] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const t = (k: string) => setTouched((v) => ({ ...v, [k]: true }));
   const errs = {
@@ -45,15 +49,27 @@ export default function SignupScreen() {
   function next() {
     setTouched({ name: true, email: true, phone: true, pass: true });
     if (!infoOk) return;
-    // FR-001: aynı e-posta / telefonla ikinci hesap açılamaz
-    if (alreadyRegistered(email, phone)) return setDupe(true);
     setDupe(false);
+    setError(null);
     setStep(2);
   }
 
-  function finish() {
-    Object.assign(pendingSignup, { name: name.trim(), email: email.trim(), phone: digits(phone), smsVerified: false });
-    router.push({ pathname: '/dogrula', params: { amac: 'kayit', kanal: 'email', hedef: email.trim() } });
+  async function finish() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await kimlikApi.kayit({ ad_soyad: name.trim(), eposta: email.trim(), telefon: digits(phone), sifre: pass, kvkk_onay: kvkk, tavsiye_degil_onay: risk });
+      Object.assign(pendingSignup, { name: name.trim(), email: email.trim(), phone: digits(phone), smsVerified: false });
+      router.push({ pathname: '/dogrula', params: { amac: 'kayit', kanal: 'email', hedef: email.trim() } });
+    } catch (e) {
+      if (e instanceof ApiHatasi && e.durum === 409) {
+        setDupe(true); // FR-001: bilgiler ekranına dön ve uyarıyı göster
+        setStep(1);
+      } else setError(hataMetni(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (step === 1) {
@@ -61,7 +77,7 @@ export default function SignupScreen() {
       <AuthScreen
         title="Hesabını oluştur"
         sub="Sadece 4 bilgi istiyoruz. Bir dakikadan kısa sürer."
-        step={{ now: 1, total: 4, label: 'Bilgilerin' }}
+        step={{ now: 1, total: 3, label: 'Bilgilerin' }}
         footer={
           <>
             <PrimaryButton label="Devam et" onPress={next} />
@@ -121,9 +137,9 @@ export default function SignupScreen() {
     <AuthScreen
       title="Son bir adım"
       sub="Hesabını açmadan önce bunları okuyup onaylaman gerekiyor."
-      step={{ now: 2, total: 4, label: 'Onaylar' }}
+      step={{ now: 2, total: 3, label: 'Onaylar' }}
       onBack={() => setStep(1)}
-      footer={<PrimaryButton label="Kayıt ol" onPress={finish} disabled={!kvkk || !risk} icon="checkmark" />}
+      footer={<PrimaryButton label={busy ? 'Hesap açılıyor…' : 'Kayıt ol'} onPress={finish} disabled={!kvkk || !risk || busy} icon="checkmark" />}
     >
       <View style={a.card}>
         <Pressable style={styles.docHead} onPress={() => setOpenText((v) => !v)}>
@@ -169,6 +185,7 @@ export default function SignupScreen() {
       </View>
 
       {(!kvkk || !risk) && <Text style={[a.small, { textAlign: 'center' }]}>Devam etmek için iki kutuyu da işaretle.</Text>}
+      {error && <InfoBox tone="error" icon="alert-circle">{error}</InfoBox>}
     </AuthScreen>
   );
 }

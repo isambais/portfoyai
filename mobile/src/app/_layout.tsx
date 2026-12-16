@@ -1,8 +1,28 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
+import { ARKA_PLAN_SN, kilit } from '@/api/kilit';
 import { colors } from '@/theme';
 
 export default function RootLayout() {
+  // FR-138: uygulama 60 sn'den uzun arka planda kaldıysa dönüşte PIN iste (kilit ekranı mevcut ekranın üstüne açılır)
+  useEffect(() => {
+    let arkaPlan = 0;
+    const sub = AppState.addEventListener('change', async (durum) => {
+      if (durum === 'background') arkaPlan = Date.now();
+      else if (durum === 'active' && arkaPlan) {
+        const gecen = Date.now() - arkaPlan;
+        arkaPlan = 0;
+        if (gecen > ARKA_PLAN_SN * 1000 && kilit.acikMi() && (await kilit.pinVarMi())) {
+          kilit.kilitle();
+          router.push({ pathname: '/pin', params: { mod: 'ac' } });
+        }
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
@@ -13,6 +33,7 @@ export default function RootLayout() {
       <Stack.Screen name="dogrula" />
       <Stack.Screen name="sifre" />
       <Stack.Screen name="kvkk" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="pin" options={{ gestureEnabled: false, animation: 'fade' }} />
       {/* Öneri detayı kendi üst satırını çiziyor (yuvarlak geri butonu) */}
       <Stack.Screen name="oneri/[id]" />
       <Stack.Screen

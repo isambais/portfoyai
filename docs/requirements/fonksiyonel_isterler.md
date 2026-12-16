@@ -1,6 +1,6 @@
 # Fonksiyonel İsterler (FR)
 
-> **Proje:** PortföyAI · **Sürüm:** 1.3 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
+> **Proje:** PortföyAI · **Sürüm:** 1.4 · **Kaynak:** [use_case.md](../diagrams/use_case.md) · **İlgili doküman:** [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md)
 
 Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullanım durumundan alır. Kabul kriterleri, 9. haftadaki testlerin temelini oluşturur.
 
@@ -21,6 +21,7 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 | FR-012 | Kullanıcı, kişisel verilerinin tamamını JSON dosyası olarak indirebilmelidir. | UC-05 | 🟡 S | İndirilen dosyada profil, portföyler ve işlem geçmişi yer alır. |
 | FR-013 | Kullanıcı hesabını silebilmeli; silme işleminde tüm kişisel verileri kalıcı olarak silinmelidir. | UC-05 | 🟡 S | Silme sonrası aynı bilgilerle giriş yapılamaz; veritabanında kullanıcıya ait kayıt kalmaz. |
 | FR-014 | Kullanıcı uygulama dilini (Türkçe / İngilizce / Arapça) ve temasını (aydınlık / karanlık) seçebilmelidir. | UC-06 | ⚪ C | Seçim uygulama yeniden açıldığında korunur; Arapçada ekran sağdan sola (RTL) düzenlenir. |
+| FR-138 | Kod ile yapılan ilk girişten sonra kullanıcı 6 haneli bir uygulama PIN'i belirlemeli; uygulama her açılışta ve 60 saniyeden uzun arka planda kaldıktan sonra PIN istemelidir. 5 hatalı PIN denemesinde oturum kapatılmalı ve e-posta/telefon + şifre + kodla yeniden giriş gerekmelidir. | UC-02 | 🔴 M | Uygulama kapatılıp açıldığında ana sayfa yerine PIN ekranı gelir; doğru PIN'le ana sayfa açılır; 5. hatalı PIN'den sonra giriş ekranı açılır ve eski token'larla API isteği 401 alır. PIN telefonda yalnızca tuzlu SHA-256 özeti olarak güvenli depoda saklanır. |
 
 ## 2. Profil ve Plan
 | ID | İster | Kaynak | Öncelik | Kabul kriteri |
@@ -189,3 +190,5 @@ Her ister bir kullanım durumundan (UC) türetilmiştir ve önceliğini o kullan
 **v1.2 (Hafta 2):** FR-133 ve FR-134 ("Öneriyi tahmin et", UC-56) kapsamdan çıkarıldı. Gerekçe [use_case.md](../diagrams/use_case.md#sürüm-notları) v2.3 notunda. İster numaraları kaymasın diye satırlar silinmedi, üstü çizildi. Ekranlarla eşleşme: [docs/mockups](../mockups/README.md).
 
 **v1.3 (Hafta 3):** FR-035 ve FR-129'da işlem fiyatı “ertesi işlem günü açılışı” yerine “ertesi işlem günü kapanışı” oldu. Gerekçe: Yahoo'nun BIST hisseleri için açılış fiyatı 2010–2013'te günlerin %68–100'ünde kapanışın kopyasıdır (ölçüm: [veri_hatti.md](../veri/veri_hatti.md) §4.5); eğitim döneminde açılışla gerçekçi işlem simüle edilemez. Ayrıntı: [fonksiyonel_olmayan_isterler.md](fonksiyonel_olmayan_isterler.md#sürüm-notları) v1.1 (NFR-027). FR-095'teki örnek, eğitim döneminin 2011'de başlamasına göre güncellendi (NFR-030, v1.2).
+
+**v1.4 (Hafta 5):** FR-138 (uygulama PIN'i) eklendi. Gerekçe: oturum 7 günlük yenileme token'ıyla açık kaldığından telefonu eline alan biri uygulamaya doğrudan girebiliyordu. PIN yalnız cihazdaki kilidi açar; sunucu oturumu ve kod ile giriş (FR-007) değişmez.
