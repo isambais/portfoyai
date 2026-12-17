@@ -101,3 +101,13 @@ def test_para_ekle(istemci, ali):                                       # FR-031
     assert sorgu("SELECT count(*) FROM cash_movements WHERE kind = 'topup'") == 1
     for tutar in (0, -10, 1000001):
         assert istemci.post(f'{PF}/{pid}/para-ekle', json={'tutar': tutar}, headers=ali).status_code == 422
+
+
+def test_nakit_hareketleri(istemci, ali, ayse):                          # FR-031
+    p = istemci.post(PF, json=ORNEK, headers=ali).json()
+    istemci.post(f"{PF}/{p['id']}/para-ekle", json={'tutar': 2500}, headers=ali)
+    r = istemci.get(f"{PF}/{p['id']}/nakit-hareketleri", headers=ali)
+    assert r.status_code == 200
+    h = r.json()
+    assert sorted((x['tur'], float(x['tutar'])) for x in h) == [('baslangic', 100000.0), ('ekleme', 2500.0)]
+    assert istemci.get(f"{PF}/{p['id']}/nakit-hareketleri", headers=ayse).status_code == 403   # NFR-012

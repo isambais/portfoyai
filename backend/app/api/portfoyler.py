@@ -47,6 +47,15 @@ class PortfoyOzeti(BaseModel):
     olusturma: datetime
 
 
+class NakitHareketiYaniti(BaseModel):
+    tur: str                    # baslangic | ekleme | otomatik_ekleme
+    tutar: Decimal
+    zaman: datetime
+
+
+TURLER = {'initial': 'baslangic', 'topup': 'ekleme', 'auto_topup': 'otomatik_ekleme'}
+
+
 class PortfoyDetayi(PortfoyOzeti):
     varliklar: list[str]
 
@@ -140,3 +149,13 @@ async def para_ekle(portfoy_id: uuid.UUID, istek: ParaIstegi, k: Kullanici = Dep
     db.add(NakitHareketi(portfolio_id=p.id, kind='topup', amount=istek.tutar))
     await db.commit()
     return await _detay(db, p)
+
+
+@router.get('/{portfoy_id}/nakit-hareketleri', response_model=list[NakitHareketiYaniti],
+            summary='Sanal bakiye hareketleri, yeniden eskiye (FR-031)')
+async def nakit_hareketleri(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullanici),
+                            db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    sonuc = await db.scalars(select(NakitHareketi).where(NakitHareketi.portfolio_id == p.id)
+                             .order_by(NakitHareketi.created_at.desc(), NakitHareketi.id))
+    return [NakitHareketiYaniti(tur=TURLER.get(h.kind, h.kind), tutar=h.amount, zaman=h.created_at) for h in sonuc]

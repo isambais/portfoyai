@@ -14,11 +14,11 @@ import {
   mockCurrencies,
   mockMacro,
   mockPortfolio,
-  mockPortfolios,
   mockRecommendation,
   mockUnreadNotifications,
   mockUser,
 } from '@/data/mock';
+import { usePortfoyler } from '@/hooks/use-portfoyler';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatPct, formatTL, splitMoney } from '@/utils/format';
 
@@ -45,10 +45,10 @@ const SHORTCUTS: { label: string; icon: IconName; href: string }[] = [
 // + menüsü: Ana Sayfa'dan hızlıca yapılacak "ekle / değiştir" işleri
 const ADD_MENU: { key: string; label: string; hint: string; icon: IconName; href?: string }[] = [
   { key: 'currency', label: 'Para birimi', hint: 'Değeri TL, $, € ya da reel TL ile gör', icon: 'swap-horizontal' }, // FR-041
-  { key: 'deposit', label: 'Sanal para ekle', hint: 'Sanal bakiyene para yatır', icon: 'wallet-outline', href: '/portfoy' }, // FR-031
+  { key: 'deposit', label: 'Sanal para ekle', hint: 'Sanal bakiyene para yatır', icon: 'wallet-outline', href: '/cuzdan' }, // FR-031
   { key: 'trade', label: 'Al / sat işlemi yap', hint: 'Öneriden bağımsız kendi işlemin', icon: 'repeat-outline', href: '/portfoy' }, // UC-54
   { key: 'real', label: 'Gerçek varlık ekle', hint: 'Elindeki altını, dövizi, hisseyi kaydet', icon: 'cube-outline', href: '/portfoy' }, // UC-15
-  { key: 'portfolio', label: 'Yeni portföy oluştur', hint: 'Emeklilik, birikim gibi ayrı bir portföy', icon: 'albums-outline', href: '/portfoy' }, // FR-030
+  { key: 'portfolio', label: 'Yeni portföy oluştur', hint: 'Emeklilik, birikim gibi ayrı bir portföy', icon: 'albums-outline', href: '/portfoy-yeni' }, // FR-030
   { key: 'alarm', label: 'Fiyat alarmı kur', hint: 'Bir fiyat eşiği geçince haber ver', icon: 'alarm-outline', href: '/alarmlar' }, // UC-38
 ];
 
@@ -79,14 +79,15 @@ export default function HomeScreen() {
   const p = mockPortfolio;
 
   // ── State: ekranın hafızası ──
-  const [portfolioId, setPortfolioId] = useState(mockPortfolios[0].id); // FR-030
+  const { liste, secili, sec } = usePortfoyler(); // FR-030: portföyler backend'den
   const [sheetOpen, setSheetOpen] = useState(false); // portföy seçici açık mı
   const [hidden, setHidden] = useState(false); // bakiyeyi gizle
   const [currency, setCurrency] = useState('TRY'); // seçili para birimi (FR-041)
   const [menuOpen, setMenuOpen] = useState(false); // + menüsü açık mı
   const [menuPage, setMenuPage] = useState<'main' | 'currency'>('main'); // menünün hangi sayfası
 
-  const pf = mockPortfolios.find((x) => x.id === portfolioId)!;
+  // Al/sat gelene kadar portföy değeri = nakit, günlük değişim = 0 (sahte rakam gösterilmez)
+  const pf = { name: secili?.ad ?? 'Portföy yok', type: secili?.tur === 'gerçek' ? 'Gerçek' : 'Sanal', totalValue: secili?.nakit ?? 0, dailyChange: 0 };
   const isUp = pf.dailyChange >= 0;
   const cur = mockCurrencies.find((c) => c.code === currency)!;
 
@@ -343,25 +344,31 @@ export default function HomeScreen() {
         <View style={styles.sheet}>
           <View style={styles.sheetHandle} />
           <Text style={styles.sheetTitle}>Portföylerin</Text>
-          {mockPortfolios.map((x) => (
+          {liste.map((x) => (
             <Pressable
               key={x.id}
               style={styles.sheetRow}
               onPress={() => {
-                setPortfolioId(x.id);
+                sec(x.id);
                 setSheetOpen(false);
               }}
             >
               <View style={{ flex: 1 }}>
-                <Text style={styles.sheetName}>{x.name}</Text>
+                <Text style={styles.sheetName}>{x.ad}</Text>
                 <Text style={styles.valueLabel}>
-                  {x.type} · {hidden ? '₺•••••' : formatTL(x.totalValue)}
+                  {x.tur === 'gerçek' ? 'Gerçek' : 'Sanal'} · {hidden ? '₺•••••' : formatTL(x.nakit)}
                 </Text>
               </View>
-              {x.id === portfolioId && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
+              {x.id === secili?.id && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
             </Pressable>
           ))}
-          <Pressable style={styles.sheetRow} onPress={() => setSheetOpen(false)}>
+          <Pressable
+            style={styles.sheetRow}
+            onPress={() => {
+              setSheetOpen(false);
+              router.push('/portfoy-yeni');
+            }}
+          >
             <Ionicons name="add-circle-outline" size={22} color={colors.accent.default} />
             <Text style={[styles.sheetName, { color: colors.accent.default }]}>Yeni portföy oluştur</Text>
           </Pressable>

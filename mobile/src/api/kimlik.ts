@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 import { api } from '@/api/istemci';
 import { kilit } from '@/api/kilit';
 import { oturum, type Tokenlar } from '@/api/oturum';
+import { portfoyleriSifirla } from '@/hooks/use-portfoyler';
 
 export type Ben = {
   id: string;
@@ -45,6 +46,7 @@ export const kimlikApi = {
     const t = await api<Tokenlar>('/api/v1/auth/giris/dogrula', { yontem: 'POST', govde: { kimlik, kod, cihaz } });
     await oturum.kaydet(t);
     await kilit.sil(); // her kodlu girişte PIN yeniden belirlenir (önceki hesabın PIN'i kalmasın)
+    portfoyleriSifirla(); // önceki hesabın portföyleri bellekte kalmasın
     bekleyen.sifre = '';
     return t;
   },
@@ -56,5 +58,6 @@ export const kimlikApi = {
     if (y) await api('/api/v1/auth/cikis', { yontem: 'POST', govde: { yenileme_token: y } }).catch(() => undefined);
     await oturum.temizle();
     await kilit.sil();
+    portfoyleriSifirla();
   },
 };

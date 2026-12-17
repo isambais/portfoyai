@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { hataMetni } from '@/api/istemci';
+import { portfoyApi } from '@/api/portfoy';
 import { Donut } from '@/components/donut';
 import { GradientBg } from '@/components/gradient-bg';
 import { LineChart } from '@/components/line-chart';
@@ -14,12 +16,11 @@ import {
   mockDataStatus,
   mockPerformance,
   mockPortfolio,
-  mockPortfolios,
   mockRealHoldings,
   mockRiskMetrics,
-  mockTotalDeposited,
   PERIODS,
 } from '@/data/mock';
+import { portfoyGuncelle, portfoyleriYenile, usePortfoyler } from '@/hooks/use-portfoyler';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatPct, formatTL, splitMoney } from '@/utils/format';
 
@@ -78,21 +79,62 @@ const RISK_ROWS = (m: typeof mockRiskMetrics) => [
 ];
 
 export default function PortfoyScreen() {
-  const p = mockPortfolio;
+  const p = mockPortfolio; // dağılım / performans / risk kartları: al-sat gelene kadar ÖRNEK veri
 
-  const [portfolioId, setPortfolioId] = useState(mockPortfolios[0].id); // FR-030
-  const [sheet, setSheet] = useState<null | 'portfolio' | 'report'>(null); // hangi alt sayfa açık
+  // FR-028–031: portföy listesi, seçili portföy ve nakit backend'den (hooks/use-portfoyler.ts)
+  const { liste, secili, sec, yuklendi, yukleniyor, hata } = usePortfoyler();
+  const [sheet, setSheet] = useState<null | 'portfolio' | 'report' | 'yonet'>(null); // hangi alt sayfa açık
+  const [yeniAd, setYeniAd] = useState('');
+  const [yatirilan, setYatirilan] = useState<number | null>(null); // nakit hareketlerinin toplamı
+
+  // Seçili portföy ya da nakdi değişince "yatırdığın" toplamını yeniden hesapla
+  useEffect(() => {
+    if (!secili) return;
+    portfoyApi.hareketler(secili.id).then(
+      (h) => setYatirilan(h.reduce((t, x) => t + x.tutar, 0)),
+      () => setYatirilan(null),
+    );
+  }, [secili?.id, secili?.nakit]);
   const [compareA, setCompareA] = useState('Gram altın'); // FR-049
   const [compareB, setCompareB] = useState('USD');
 
-  const pf = mockPortfolios.find((x) => x.id === portfolioId)!;
-  const isReal = pf.type === 'Gerçek'; // FR-038: gerçek portföyde kâr/zarar listesi
-  const isUp = pf.dailyChange >= 0;
-  const total = splitMoney(pf.totalValue);
+  const isReal = secili?.tur === 'gerçek'; // FR-038: gerçek portföyde kâr/zarar listesi
+  const deger = secili?.nakit ?? 0; // henüz al/sat yok → portföyün değeri = nakit
+  const total = splitMoney(deger);
 
-  // Toplam kazanç: şimdiki değer − eklenen para
-  const gain = p.totalValue - mockTotalDeposited;
-  const gainPct = (gain / mockTotalDeposited) * 100;
+  // Toplam kazanç: şimdiki değer − eklenen para (al/sat gelene kadar 0)
+  const gain = yatirilan === null ? 0 : deger - yatirilan;
+  const gainPct = yatirilan ? (gain / yatirilan) * 100 : 0;
+
+  async function adlandir() {
+    if (!secili || !yeniAd.trim()) return;
+    try {
+      portfoyGuncelle(await portfoyApi.adlandir(secili.id, yeniAd.trim()));
+      setSheet(null);
+    } catch (e) {
+      Alert.alert('Adlandırılamadı', hataMetni(e));
+    }
+  }
+
+  function sil() {
+    if (!secili) return;
+    Alert.alert(`"${secili.ad}" silinsin mi?`, 'Portföy listeden kalkar. Geçmiş öneriler ve işlemler saklanır.', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await portfoyApi.sil(secili.id);
+            setSheet(null);
+            await portfoyleriYenile();
+          } catch (e) {
+            Alert.alert('Silinemedi', hataMetni(e));
+          }
+        },
+      },
+    ]);
+  }
 
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['key']>('3A'); // FR-040
   const [selectedType, setSelectedType] = useState<string | null>(null); // donut seçimi
@@ -108,6 +150,35 @@ export default function PortfoyScreen() {
   // FR-045: yoğunlaşma
   const biggest = [...p.holdings].sort((a, b) => b.pct - a.pct)[0];
   const concentrated = biggest.pct > MAX_WEIGHT;
+
+  if (!secili) {
+    return (
+      <View style={styles.screen}>
+        <GradientBg />
+        <SafeAreaView style={[{ flex: 1 }, styles.bos]} edges={['top']}>
+          {!yuklendi || yukleniyor ? (
+            <ActivityIndicator color={colors.accent.default} />
+          ) : hata ? (
+            <>
+              <Text style={styles.bodyMedium}>{hata}</Text>
+              <Pressable style={styles.bosBtn} onPress={portfoyleriYenile}>
+                <Text style={styles.bosBtnText}>Tekrar dene</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Ionicons name="albums-outline" size={40} color={colors.accent.default} />
+              <Text style={styles.cardHeading}>Henüz portföyün yok</Text>
+              <Text style={[styles.caption, { textAlign: 'center' }]}>Bir sanal portföy oluştur: sermayeni ve AI'ın seçeceği varlıkları belirle. Gerçek para kullanılmaz.</Text>
+              <Pressable style={styles.bosBtn} onPress={() => router.push('/portfoy-yeni')}>
+                <Text style={styles.bosBtnText}>Portföy oluştur</Text>
+              </Pressable>
+            </>
+          )}
+        </SafeAreaView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.screen}>
@@ -130,9 +201,9 @@ export default function PortfoyScreen() {
           {/* ── 2) DEĞER ─────────────────────────────── */}
           <View style={styles.row}>
             <Pressable style={styles.pfPill} onPress={() => setSheet('portfolio')}>
-              <Text style={styles.pfPillText}>{pf.name} ▾</Text>
+              <Text style={styles.pfPillText}>{secili.ad} ▾</Text>
             </Pressable>
-            <Text style={[styles.typeTag, { color: isReal ? colors.warning.text : colors.accent.default }]}>{pf.type}</Text>
+            <Text style={[styles.typeTag, { color: isReal ? colors.warning.text : colors.accent.default }]}>{isReal ? 'Gerçek' : 'Sanal'}</Text>
           </View>
           <View style={styles.valueRow}>
             <Text style={styles.bigNumber}>{total.main}</Text>
@@ -140,28 +211,28 @@ export default function PortfoyScreen() {
           </View>
           <View style={styles.row}>
             <View style={styles.outlinePill}>
-              <Text style={[styles.outlinePillText, { color: isUp ? colors.positive.text : colors.negative.text }]}>
-                {isUp ? '+' : '−'}
-                {formatTL(Math.abs(pf.dailyChange))} bugün
-              </Text>
-            </View>
-            <View style={styles.outlinePill}>
-              <Text style={styles.outlinePillText}>
-                Enflasyona karşı {p.realReturnPct >= 0 ? '▲' : '▼'} {formatPct(Math.abs(p.realReturnPct))}
-              </Text>
+              <Text style={styles.outlinePillText}>Tümü nakit · henüz işlem yok</Text>
             </View>
           </View>
 
           {/* Toplam kazanç: eklediğin para → şimdiki değer */}
-          {!isReal && (
+          {!isReal && yatirilan !== null && (
             <Text style={styles.gainLine}>
-              Yatırdığın {formatTL(mockTotalDeposited)} → şimdi {formatTL(p.totalValue)} ·{' '}
+              Yatırdığın {formatTL(yatirilan)} → şimdi {formatTL(deger)} ·{' '}
               <Text style={{ color: gain >= 0 ? colors.positive.text : colors.negative.text, fontWeight: '700' }}>
                 {gain >= 0 ? '+' : '−'}
                 {formatTL(Math.abs(gain))} ({formatPct(Math.abs(Number(gainPct.toFixed(1))))})
               </Text>
             </Text>
           )}
+
+          {/* Dürüstlük: aşağıdaki kartlar henüz gerçek pozisyonlardan hesaplanmıyor */}
+          <View style={[styles.glass, styles.ornek]}>
+            <Ionicons name="flask-outline" size={16} color={colors.warning.text} />
+            <Text style={[styles.caption, { flex: 1, color: colors.warning.text }]}>
+              Aşağıdaki dağılım, performans ve risk kartları örnek veridir. Al/sat işlemleri (FR-129) eklenince gerçek pozisyonlarından hesaplanacak.
+            </Text>
+          </View>
 
           {/* FR-032: otomatik para ekleme planı */}
           {!isReal && mockAutoDeposit.active && (
@@ -400,24 +471,57 @@ export default function PortfoyScreen() {
           {sheet === 'portfolio' ? (
             <>
               <Text style={styles.cardHeading}>Portföylerin</Text>
-              {mockPortfolios.map((x) => (
+              {liste.map((x) => (
                 <Pressable
                   key={x.id}
                   style={styles.sheetRow}
                   onPress={() => {
-                    setPortfolioId(x.id);
+                    sec(x.id);
                     setSheet(null);
                   }}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium}>{x.name}</Text>
+                    <Text style={styles.bodyMedium}>{x.ad}</Text>
                     <Text style={styles.caption}>
-                      {x.type} · {formatTL(x.totalValue)}
+                      {x.tur === 'gerçek' ? 'Gerçek' : 'Sanal'} · {formatTL(x.nakit)}
                     </Text>
                   </View>
-                  {x.id === portfolioId && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
+                  {x.id === secili.id && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
+                  <Pressable
+                    hitSlop={10}
+                    accessibilityLabel={`${x.ad} ayarları`}
+                    onPress={() => {
+                      sec(x.id);
+                      setYeniAd(x.ad);
+                      setSheet('yonet');
+                    }}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={20} color={colors.text.secondary} />
+                  </Pressable>
                 </Pressable>
               ))}
+              <Pressable
+                style={styles.sheetRow}
+                onPress={() => {
+                  setSheet(null);
+                  router.push('/portfoy-yeni');
+                }}
+              >
+                <Ionicons name="add-circle-outline" size={22} color={colors.accent.default} />
+                <Text style={[styles.bodyMedium, { color: colors.accent.default }]}>Yeni portföy oluştur</Text>
+              </Pressable>
+            </>
+          ) : sheet === 'yonet' ? (
+            <>
+              <Text style={styles.cardHeading}>Portföyü düzenle</Text>
+              <TextInput style={styles.adInput} value={yeniAd} onChangeText={setYeniAd} maxLength={40} placeholder="Portföy adı" placeholderTextColor={colors.text.secondary} />
+              <Pressable style={styles.bosBtn} onPress={adlandir}>
+                <Text style={styles.bosBtnText}>Adı kaydet</Text>
+              </Pressable>
+              <Pressable style={styles.sheetRow} onPress={sil}>
+                <Ionicons name="trash-outline" size={20} color={colors.negative.text} />
+                <Text style={[styles.bodyMedium, { color: colors.negative.text }]}>Portföyü sil</Text>
+              </Pressable>
             </>
           ) : (
             <>
@@ -456,6 +560,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 
+  bos: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl },
+  bosBtn: { backgroundColor: colors.text.primary, borderRadius: radius.full, paddingHorizontal: spacing.lg, paddingVertical: 12, alignItems: 'center', marginTop: spacing.sm },
+  bosBtnText: { color: colors.text.inverse, fontWeight: '700' },
+  ornek: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  adInput: { backgroundColor: '#FFFFFF', borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 16, color: colors.text.primary },
   pfPill: { backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingHorizontal: spacing.sm + 4, paddingVertical: 4 },
   pfPillText: { ...typography.caption, fontWeight: '700', color: colors.text.primary },
   typeTag: { ...typography.caption, fontWeight: '700' },

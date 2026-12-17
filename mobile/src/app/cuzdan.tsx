@@ -1,13 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { hataMetni } from '@/api/istemci';
+import { type NakitHareketi, portfoyApi } from '@/api/portfoy';
 import { GradientBg } from '@/components/gradient-bg';
 import { AddPayCard, PayCard } from '@/components/pay-card';
 import { ScreenHeader } from '@/components/screen-header';
-import { mockAutoDeposit, mockPortfolio, mockSavedCards, mockWalletHistory } from '@/data/mock';
+import { mockAutoDeposit, mockSavedCards } from '@/data/mock';
+import { portfoyGuncelle, usePortfoyler } from '@/hooks/use-portfoyler';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatTL0, splitMoney } from '@/utils/format';
 
@@ -16,8 +19,15 @@ const MAX_AMOUNT = 1_000_000; // tek seferde en fazla ₺1.000.000 (gerçekçi s
 
 // UC-13: sanal cüzdan (FR-031, FR-032) + Kartlarım (gelecek özellik demosu)
 export default function WalletScreen() {
-  const [balance, setBalance] = useState(mockPortfolio.totalValue);
-  const [history, setHistory] = useState(mockWalletHistory);
+  // FR-031: bakiye ve geçmiş seçili sanal portföyden (backend)
+  const { secili } = usePortfoyler();
+  const balance = secili?.nakit ?? 0;
+  const [history, setHistory] = useState<NakitHareketi[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (secili) portfoyApi.hareketler(secili.id).then(setHistory, (e) => setError(hataMetni(e)));
+  }, [secili?.id, secili?.nakit]);
   // Tutarı yazı olarak tutuyoruz (kullanıcı yazıyor), sayıyı ondan türetiyoruz
   const [amountText, setAmountText] = useState('5000');
   const amount = Number(amountText) || 0;
@@ -32,11 +42,19 @@ export default function WalletScreen() {
   const b = splitMoney(balance);
 
   // FR-031: tek seferlik sanal para ekle → bakiyeye yansır ve geçmişe yazılır
-  const addVirtual = () => {
-    if (!valid) return;
-    setBalance(balance + amount);
-    setHistory([{ date: 'Bugün', amount, note: 'Tek seferlik ekleme' }, ...history]);
+  const addVirtual = async () => {
+    if (!valid || !secili || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      portfoyGuncelle(await portfoyApi.paraEkle(secili.id, amount)); // bakiye ve geçmiş kendiliğinden yenilenir
+    } catch (e) {
+      setError(hataMetni(e));
+    } finally {
+      setBusy(false);
+    }
   };
+  const NOT: Record<NakitHareketi['tur'], string> = { baslangic: 'Başlangıç sermayesi', ekleme: 'Tek seferlik ekleme', otomatik_ekleme: 'Otomatik aylık ekleme' };
 
   return (
     <View style={styles.screen}>
@@ -65,7 +83,7 @@ export default function WalletScreen() {
                 <Text style={styles.vcardTagText}>SANAL</Text>
               </View>
             </View>
-            <Text style={styles.vcardLabel}>Sanal bakiye</Text>
+            <Text style={styles.vcardLabel}>Sanal bakiye · {secili?.ad ?? 'portföy yok'}</Text>
             <View style={styles.valueRow}>
               <Text style={styles.vcardNumber}>{b.main}</Text>
               <Text style={styles.vcardCents}>{b.cents}</Text>
@@ -103,9 +121,12 @@ export default function WalletScreen() {
                 </Pressable>
               ))}
             </View>
-            <Pressable style={[styles.primaryPill, !valid && styles.disabled]} onPress={addVirtual} disabled={!valid}>
-              <Text style={styles.primaryPillText}>{valid ? `${formatTL0(amount)} SANAL PARA EKLE` : tooBig ? 'TUTAR ÇOK BÜYÜK' : 'TUTAR GİR'}</Text>
+            <Pressable style={[styles.primaryPill, (!valid || !secili || busy) && styles.disabled]} onPress={addVirtual} disabled={!valid || !secili || busy}>
+              <Text style={styles.primaryPillText}>
+                {!secili ? 'ÖNCE PORTFÖY OLUŞTUR' : busy ? 'EKLENİYOR…' : valid ? `${formatTL0(amount)} SANAL PARA EKLE` : tooBig ? 'TUTAR ÇOK BÜYÜK' : 'TUTAR GİR'}
+              </Text>
             </Pressable>
+            {error && <Text style={styles.error}>{error}</Text>}
             <Text style={styles.caption}>Eklenen para bir sonraki öneride portföyüne dağıtılır.</Text>
           </View>
 
@@ -158,13 +179,14 @@ export default function WalletScreen() {
           {/* ── GEÇMİŞ ─────────────────────────────────── */}
           <View style={styles.glass}>
             <Text style={styles.cardHeading}>Eklenen paralar</Text>
+            {history.length === 0 && <Text style={styles.caption}>Henüz hareket yok.</Text>}
             {history.map((h, i) => (
               <View key={i} style={styles.rowBetween}>
                 <View>
-                  <Text style={styles.body}>{h.note}</Text>
-                  <Text style={styles.caption}>{h.date}</Text>
+                  <Text style={styles.body}>{NOT[h.tur]}</Text>
+                  <Text style={styles.caption}>{new Date(h.zaman).toLocaleDateString('tr-TR')}</Text>
                 </View>
-                <Text style={[styles.bodyMedium, { color: colors.positive.text }]}>+{formatTL0(h.amount)}</Text>
+                <Text style={[styles.bodyMedium, { color: colors.positive.text }]}>+{formatTL0(h.tutar)}</Text>
               </View>
             ))}
           </View>
