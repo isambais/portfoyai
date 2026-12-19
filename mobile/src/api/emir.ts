@@ -70,6 +70,25 @@ const emir = (h: Ham): Emir => ({
 const PF = '/api/v1/portfoyler';
 const Y = { yetkili: true } as const;
 
+export type Donem = '1H' | '1A' | '3A' | '1Y' | 'tumu';
+export type Performans = {
+  donem: Donem;
+  gunler: string[];
+  portfoy: number[]; // zaman ağırlıklı getiri endeksi (ilk gün 100): para eklemek getiri sayılmaz
+  xu100: (number | null)[];
+  getiri: number | null; // 0.012 = %1,2
+  xu100_getiri: number | null;
+  oynaklik: number | null; // yıllık; en az 20 günlük getiri gerekir
+  en_buyuk_dusus: number | null; // −0.08
+  riskteki_deger_95: number | null; // TL
+  gun_sayisi: number;
+  en_az_gun: number;
+  son_deger: number | null;
+  yatirilan: number;
+  kazanc: number | null;
+  yogunlasma: { en_buyuk_varlik: string | null; en_buyuk_pay: number; en_buyuk_sektor: string | null; sektor_payi: number; uyari: boolean };
+};
+
 // Maliyet backend ile aynı (NFR-029): komisyon %0,2 + kayma %0,05
 export const MALIYET_ORANI = 0.0025;
 export const EN_AZ_TUTAR = 10;
@@ -91,6 +110,7 @@ export const emirApi = {
       ),
     };
   },
+  performans: (pid: string, donem: Donem) => api<Performans>(`${PF}/${pid}/performans?donem=${donem}`, Y),
   islemler: async (pid: string) =>
     (await api<Ham[]>(`${PF}/${pid}/islemler`, Y)).map((h) => ({
       ...sayilar<IslemKaydi>(h, ['deger_oncesi', 'maliyet']),

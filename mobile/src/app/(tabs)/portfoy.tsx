@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { type Emir, emirApi, formatMiktar, type Pozisyonlar } from '@/api/emir';
+import { type Donem, type Emir, emirApi, formatMiktar, type Performans, type Pozisyonlar } from '@/api/emir';
 import { hataMetni } from '@/api/istemci';
 import { portfoyApi } from '@/api/portfoy';
 import { Donut } from '@/components/donut';
@@ -15,10 +15,8 @@ import {
   mockAutoDeposit,
   mockComparison,
   mockDataStatus,
-  mockPerformance,
   mockPortfolio,
   mockRealHoldings,
-  mockRiskMetrics,
   PERIODS,
 } from '@/data/mock';
 import { portfoyGuncelle, portfoyleriYenile, usePortfoyler } from '@/hooks/use-portfoyler';
@@ -45,39 +43,45 @@ const REPORTS = [
   { key: 'pdf', label: 'Portföy raporu (PDF)', icon: 'document-text-outline' as const },
 ];
 
-// FR-043 + FR-044: risk ölçüleri ve sade açıklamaları
-const RISK_ROWS = (m: typeof mockRiskMetrics) => [
+// FR-043 + FR-044: risk ölçüleri ve sade açıklamaları (backend: GET /portfoyler/{id}/performans)
+const AZ_VERI = (m: Performans) => `en az ${m.en_az_gun} işlem günü gerekir (şimdi ${m.gun_sayisi})`;
+const RISK_ROWS = (m: Performans) => [
   {
     key: 'vol',
-    label: 'Oynaklık',
-    value: formatPct(m.volatility),
-    info: 'Portföyünün değerinin bir yılda ne kadar inip çıktığını gösterir. Yüksekse daha dalgalı demektir.',
+    label: 'Oynaklık (yıllık)',
+    value: m.oynaklik !== null ? formatPct(Number((m.oynaklik * 100).toFixed(1))) : '—',
+    info:
+      'Portföyünün değerinin bir yılda ne kadar inip çıktığını gösterir. Yüksekse daha dalgalı demektir.' +
+      (m.oynaklik === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
   {
     key: 'mdd',
     label: 'En büyük düşüş',
-    value: '−' + formatPct(Math.abs(m.maxDrawdown)),
-    info: 'Son bir yılda en yüksek noktadan yaşanan en büyük kayıp. Kötü bir dönemde ne kadar düşebileceğine dair fikir verir.',
+    value: m.en_buyuk_dusus !== null ? '−' + formatPct(Math.abs(Number((m.en_buyuk_dusus * 100).toFixed(2)))) : '—',
+    info: 'Seçili dönemde en yüksek noktadan yaşanan en büyük kayıp. Kötü bir dönemde ne kadar düşebileceğine dair fikir verir.',
   },
   {
     key: 'sharpe',
     label: 'Sharpe',
-    value: m.sharpe.toLocaleString('tr-TR'),
-    info: 'Aldığın her birim riske karşılık ne kadar getiri elde ettiğini ölçer. Faize göre hesaplanır; 1\'in üstü iyidir.',
+    value: '—',
+    info: "Aldığın her birim riske karşılık ne kadar getiri elde ettiğini ölçer; 1'in üstü iyidir. Risksiz faiz (TCMB fonlama) verisi uygulamaya yüklenince hesaplanacak.",
   },
   {
     key: 'sortino',
     label: 'Sortino',
-    value: m.sortino.toLocaleString('tr-TR'),
-    info: 'Sharpe gibidir ama sadece aşağı yönlü dalgalanmayı risk sayar. Yükselişler "risk" sayılmaz.',
+    value: '—',
+    info: 'Sharpe gibidir ama sadece aşağı yönlü dalgalanmayı risk sayar. Risksiz faiz verisi yüklenince hesaplanacak.',
   },
   {
     key: 'var',
     label: 'Riskteki değer (%95)',
-    value: formatTL(m.var95),
-    info: '100 günün 95\'inde bir günlük kaybın bu tutarı aşmaması beklenir. Kötü bir gün için kaba bir sınırdır.',
+    value: m.riskteki_deger_95 !== null ? formatTL(m.riskteki_deger_95) : '—',
+    info:
+      "100 günün 95'inde bir günlük kaybın bu tutarı aşmaması beklenir (geçmiş günlere göre). Kötü bir gün için kaba bir sınırdır." +
+      (m.riskteki_deger_95 === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
 ];
+const DONEM: Record<(typeof PERIODS)[number]['key'], Donem> = { '1H': '1H', '1A': '1A', '3A': '3A', '1Y': '1Y', ALL: 'tumu' };
 
 export default function PortfoyScreen() {
   const p = mockPortfolio; // dağılım / performans / risk kartları: al-sat gelene kadar ÖRNEK veri
@@ -171,15 +175,23 @@ export default function PortfoyScreen() {
   const [openInfo, setOpenInfo] = useState<string | null>(null); // hangi ⓘ açık
 
   const days = PERIODS.find((x) => x.key === period)!.days;
-  const perf = mockPerformance(days);
+  // FR-040, FR-042, FR-043: gerçek değer grafiği ve risk ölçüleri; ekrana dönünce ve dönem değişince yenilenir
+  const [perf, setPerf] = useState<Performans | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!secili || secili.tur !== 'sanal') return;
+      emirApi.performans(secili.id, DONEM[period]).then(setPerf, () => setPerf(null));
+    }, [secili?.id, secili?.nakit, period]),
+  );
   const youVsAi = mockComparison[1].ret - mockComparison[0].ret; // AI − sen
 
   const typeHoldings = p.holdings.filter((h) => h.type === selectedType);
   const typePct = typeHoldings.reduce((s, h) => s + h.pct, 0);
 
-  // FR-045: yoğunlaşma
-  const biggest = [...p.holdings].sort((a, b) => b.pct - a.pct)[0];
-  const concentrated = biggest.pct > MAX_WEIGHT;
+  // FR-045: yoğunlaşma (gerçek ağırlıklardan)
+  const yg = perf?.yogunlasma;
+  const concentrated = !!yg?.uyari;
+  const enBuyukPay = yg ? Number((yg.en_buyuk_pay * 100).toFixed(1)) : 0;
 
   if (!secili) {
     return (
@@ -329,7 +341,7 @@ export default function PortfoyScreen() {
           <View style={[styles.glass, styles.ornek]}>
             <Ionicons name="flask-outline" size={16} color={colors.warning.text} />
             <Text style={[styles.caption, { flex: 1, color: colors.warning.text }]}>
-              Varlıkların ve emirlerin gerçektir. Aşağıdaki performans, dağılım ve risk kartları henüz örnek veridir; günlük portföy değerleri biriktikçe gerçek veriden hesaplanacak.
+              Varlıkların, emirlerin, değer grafiği ve risk kartı gerçektir. Otomatik para ekleme, "Paran nerede?", "Modeli dinleseydin?" ve karşılaştırma kartları henüz örnek veridir.
             </Text>
           </View>
 
@@ -396,13 +408,25 @@ export default function PortfoyScreen() {
                 </Pressable>
               ))}
             </View>
-            <LineChart
-              series={[
-                { name: 'Portföyün', values: perf.portfolio, color: colors.chart[0] },
-                { name: 'BIST 100', values: perf.xu100, color: colors.chart[1] },
-                { name: 'Enflasyon', values: perf.inflation, color: colors.text.secondary, dashed: true },
-              ]}
-            />
+            {perf === null ? (
+              <ActivityIndicator color={colors.accent.default} />
+            ) : perf.gun_sayisi < 2 ? (
+              <Text style={styles.caption}>Grafik için en az 2 işlem günü gerekir. Portföyün her işlem günü kapanışında bir değer kazanır.</Text>
+            ) : (
+              <>
+                <LineChart
+                  series={[
+                    { name: 'Portföyün', values: perf.portfoy, color: colors.chart[0] },
+                    { name: 'BIST 100', values: perf.xu100.map((v, i, a) => v ?? a.slice(0, i).reverse().find((x) => x !== null) ?? 100), color: colors.chart[1] },
+                  ]}
+                />
+                <Text style={styles.caption}>
+                  Bu dönem: portföyün {formatPct(Number(((perf.getiri ?? 0) * 100).toFixed(2)))}
+                  {perf.xu100_getiri !== null ? ` · BIST 100 ${formatPct(Number((perf.xu100_getiri * 100).toFixed(2)))}` : ''}. Eklediğin para getiri sayılmaz.
+                  Enflasyon çizgisi TÜFE verisi uygulamaya yüklenince eklenecek.
+                </Text>
+              </>
+            )}
           </View>
 
           {/* ── 4) PARAN NEREDE? ──────────────────────── */}
@@ -444,13 +468,17 @@ export default function PortfoyScreen() {
                 color={concentrated ? colors.warning.text : colors.positive.text}
               />
               <Text style={[styles.statusText, { color: concentrated ? colors.warning.text : colors.positive.text }]}>
-                {concentrated
-                  ? `${biggest.asset} %${biggest.pct} ile çok ağır (sınır %${MAX_WEIGHT})`
-                  : `Yoğunlaşma yok · en büyük pay %${biggest.pct} (sınır %${MAX_WEIGHT})`}
+                {!yg?.en_buyuk_varlik
+                  ? 'Henüz varlık yok · tümü nakit'
+                  : concentrated
+                    ? yg.en_buyuk_pay > MAX_WEIGHT / 100
+                      ? `${yg.en_buyuk_varlik} %${enBuyukPay} ile çok ağır (sınır %${MAX_WEIGHT})`
+                      : `${yg.en_buyuk_sektor} sektörü %${Number((yg.sektor_payi * 100).toFixed(1))} (sınır %50)`
+                    : `Yoğunlaşma yok · en büyük pay %${enBuyukPay} (sınır %${MAX_WEIGHT})`}
               </Text>
             </View>
 
-            {RISK_ROWS(mockRiskMetrics).map((m) => (
+            {perf && RISK_ROWS(perf).map((m) => (
               <View key={m.key} style={styles.metric}>
                 <View style={styles.rowBetween}>
                   <Pressable style={styles.row} onPress={() => setOpenInfo(openInfo === m.key ? null : m.key)} hitSlop={6}>

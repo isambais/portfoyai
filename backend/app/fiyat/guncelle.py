@@ -261,6 +261,9 @@ async def _ana():
     # Fiyatlar geldi → bekleyen al/sat emirlerini t+1 kapanışıyla gerçekleştir (FR-035)
     from app.emir.gerceklestir import _ana as emirleri_gerceklestir
     await emirleri_gerceklestir()
+    # Emirler uygulandı → portföylerin günlük değerleri (grafik ve risk kartları için)
+    from app.portfoy.anlik import _ana as anliklari_yaz
+    await anliklari_yaz()
 
 
 if __name__ == '__main__':
