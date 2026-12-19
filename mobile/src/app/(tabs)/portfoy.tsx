@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { type Emir, emirApi, formatMiktar, type Pozisyonlar } from '@/api/emir';
 import { hataMetni } from '@/api/istemci';
 import { portfoyApi } from '@/api/portfoy';
 import { Donut } from '@/components/donut';
@@ -98,11 +99,40 @@ export default function PortfoyScreen() {
   const [compareA, setCompareA] = useState('Gram altın'); // FR-049
   const [compareB, setCompareB] = useState('USD');
 
+  // FR-129: pozisyonlar ve bekleyen emirler backend'den; ekrana her dönüşte (ör. al/sat sonrası) yenilenir
+  const [poz, setPoz] = useState<Pozisyonlar | null>(null);
+  const [bekleyen, setBekleyen] = useState<Emir[]>([]);
+  const pozYenile = useCallback(() => {
+    if (!secili || secili.tur !== 'sanal') return;
+    emirApi.pozisyonlar(secili.id).then(setPoz, () => setPoz(null));
+    emirApi.listele(secili.id, 'bekliyor').then(setBekleyen, () => setBekleyen([]));
+  }, [secili?.id, secili?.nakit]);
+  useFocusEffect(pozYenile);
+
+  function emirIptal(e: Emir) {
+    if (!secili) return;
+    Alert.alert('Emir iptal edilsin mi?', `${e.varlik} ${e.yon === 'al' ? 'alış' : 'satış'} emri`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'İptal et',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await emirApi.iptal(secili.id, e.id);
+            pozYenile();
+          } catch (err) {
+            Alert.alert('İptal edilemedi', hataMetni(err));
+          }
+        },
+      },
+    ]);
+  }
+
   const isReal = secili?.tur === 'gerçek'; // FR-038: gerçek portföyde kâr/zarar listesi
-  const deger = secili?.nakit ?? 0; // henüz al/sat yok → portföyün değeri = nakit
+  const deger = poz?.toplam_deger ?? secili?.nakit ?? 0; // nakit + pozisyonların son kapanışla değeri
   const total = splitMoney(deger);
 
-  // Toplam kazanç: şimdiki değer − eklenen para (al/sat gelene kadar 0)
+  // Toplam kazanç: şimdiki değer − eklenen para
   const gain = yatirilan === null ? 0 : deger - yatirilan;
   const gainPct = yatirilan ? (gain / yatirilan) * 100 : 0;
 
@@ -211,7 +241,13 @@ export default function PortfoyScreen() {
           </View>
           <View style={styles.row}>
             <View style={styles.outlinePill}>
-              <Text style={styles.outlinePillText}>Tümü nakit · henüz işlem yok</Text>
+              <Text style={styles.outlinePillText}>
+                {poz && poz.pozisyonlar.length > 0
+                  ? `${poz.pozisyonlar.length} varlık · nakit ${formatTL(poz.nakit)}`
+                  : bekleyen.length > 0
+                    ? `Tümü nakit · ${bekleyen.length} bekleyen emir`
+                    : 'Tümü nakit · henüz işlem yok'}
+              </Text>
             </View>
           </View>
 
@@ -226,11 +262,74 @@ export default function PortfoyScreen() {
             </Text>
           )}
 
+          {/* ── VARLIKLARIN VE EMİRLERİN (FR-129, gerçek veri) ── */}
+          {!isReal && (
+            <View style={styles.glass}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardHeading}>Varlıkların</Text>
+                <Pressable style={styles.alSatBtn} onPress={() => router.push('/al-sat')} accessibilityLabel="Al / Sat">
+                  <Ionicons name="swap-horizontal" size={16} color={colors.text.inverse} />
+                  <Text style={styles.alSatText}>Al / Sat</Text>
+                </Pressable>
+              </View>
+              {poz === null ? (
+                <ActivityIndicator color={colors.accent.default} />
+              ) : poz.pozisyonlar.length === 0 ? (
+                <Text style={styles.caption}>Henüz varlığın yok. "Al / Sat" ile ilk emrini ver; ertesi işlem günü kapanışında gerçekleşir.</Text>
+              ) : (
+                poz.pozisyonlar.map((x) => {
+                  const up = (x.kar_zarar ?? 0) >= 0;
+                  return (
+                    <Pressable
+                      key={x.varlik}
+                      style={styles.holding}
+                      onPress={() => router.push({ pathname: '/al-sat', params: { varlik: x.varlik, yon: 'sat' } })}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.bodyMedium} numberOfLines={1}>
+                          {x.varlik} <Text style={styles.caption}>{x.ad}</Text>
+                        </Text>
+                        <Text style={styles.caption}>
+                          {formatMiktar(x.miktar)} · {x.agirlik !== null ? `%${(x.agirlik * 100).toFixed(1)}` : '—'}
+                          {x.son_fiyat !== null ? ` · ${formatTL(x.son_fiyat)}` : ''}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.bodyMedium}>{x.deger !== null ? formatTL(x.deger) : '—'}</Text>
+                        {x.kar_zarar !== null && (
+                          <Text style={[styles.caption, { color: up ? colors.positive.text : colors.negative.text, fontWeight: '700' }]}>
+                            {up ? '+' : '−'}
+                            {formatTL(Math.abs(x.kar_zarar))} ({formatPct(Math.abs(x.kar_zarar_yuzde ?? 0))})
+                          </Text>
+                        )}
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+              {bekleyen.length > 0 && (
+                <View style={styles.inner}>
+                  <Text style={styles.bodyMedium}>Bekleyen emirler · ertesi işlem günü kapanışında</Text>
+                  {bekleyen.map((e) => (
+                    <View key={e.id} style={styles.rowBetween}>
+                      <Text style={[styles.body, { flex: 1 }]}>
+                        {e.yon === 'al' ? 'Al' : 'Sat'} {e.varlik} · {e.yon === 'al' ? formatTL(e.tutar ?? 0) : formatMiktar(e.miktar ?? 0)}
+                      </Text>
+                      <Text style={styles.link} onPress={() => emirIptal(e)}>
+                        İptal
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
           {/* Dürüstlük: aşağıdaki kartlar henüz gerçek pozisyonlardan hesaplanmıyor */}
           <View style={[styles.glass, styles.ornek]}>
             <Ionicons name="flask-outline" size={16} color={colors.warning.text} />
             <Text style={[styles.caption, { flex: 1, color: colors.warning.text }]}>
-              Aşağıdaki dağılım, performans ve risk kartları örnek veridir. Al/sat işlemleri (FR-129) eklenince gerçek pozisyonlarından hesaplanacak.
+              Varlıkların ve emirlerin gerçektir. Aşağıdaki performans, dağılım ve risk kartları henüz örnek veridir; günlük portföy değerleri biriktikçe gerçek veriden hesaplanacak.
             </Text>
           </View>
 
@@ -423,33 +522,6 @@ export default function PortfoyScreen() {
             />
           </View>
 
-          {/* ── 6) TÜM YATIRIMLAR ─────────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Tüm yatırımların</Text>
-            {[...p.holdings]
-              .sort((a, b) => b.pct - a.pct)
-              .map((h) => (
-                <Pressable
-                  key={h.asset}
-                  style={styles.holding}
-                  onPress={() => router.push({ pathname: '/varlik/[name]', params: { name: h.asset } })}
-                >
-                  <View style={[styles.dot, { backgroundColor: ASSET_CLASS_COLORS[h.type] }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium} numberOfLines={1}>
-                      {h.asset}
-                    </Text>
-                    <Text style={styles.caption}>{h.type}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.bodyMedium}>{formatTL((h.pct / 100) * p.totalValue)}</Text>
-                    <Text style={styles.caption}>%{h.pct}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.text.secondary} />
-                </Pressable>
-              ))}
-          </View>
-
           <Pressable style={styles.ghostPill} onPress={() => router.navigate('/icgoruler')}>
             <Ionicons name="bulb-outline" size={18} color={colors.text.primary} />
             <Text style={styles.ghostPillText}>İÇGÖRÜLERİ GÖR</Text>
@@ -636,6 +708,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
+  alSatBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.text.primary, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 8 },
+  alSatText: { ...typography.caption, fontWeight: '700', color: colors.text.inverse },
 
   tableRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 6, paddingHorizontal: spacing.xs },
   tableRowYou: { backgroundColor: colors.accent.light, borderRadius: radius.sm },

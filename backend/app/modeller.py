@@ -117,3 +117,65 @@ class NakitHareketi(Taban):
     kind: Mapped[str] = mapped_column(Text)                   # initial | topup | auto_topup
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ── Pozisyonlar, emirler ve işlemler (FR-035, FR-036, FR-129) ────────────────
+from datetime import date                                       # noqa: E402
+
+from sqlalchemy import Date                                     # noqa: E402
+from sqlalchemy.dialects.postgresql import JSONB                # noqa: E402
+
+
+class Pozisyon(Taban):
+    __tablename__ = 'holdings'
+    portfolio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('portfolios.id', ondelete='CASCADE'), primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey('assets.id'), primary_key=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(20, 6))
+    avg_cost_try: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Emir(Taban):
+    __tablename__ = 'orders'
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    portfolio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('portfolios.id', ondelete='CASCADE'))
+    asset_id: Mapped[int] = mapped_column(ForeignKey('assets.id'))
+    side: Mapped[str] = mapped_column(Text)                   # buy | sell
+    amount_try: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(20, 6))
+    status: Mapped[str] = mapped_column(Text, default='pending')   # pending | executed | cancelled | rejected
+    order_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    executed_on: Mapped[date | None] = mapped_column(Date)
+    rebalance_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey('rebalances.id'))
+    reject_reason: Mapped[str | None] = mapped_column(Text)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Uygulama(Taban):
+    """Bir öneri uygulaması ya da serbest al/sat (rebalances)."""
+    __tablename__ = 'rebalances'
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    portfolio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('portfolios.id', ondelete='CASCADE'))
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(Text)                   # applied | edited | manual
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    executed_on: Mapped[date] = mapped_column(Date)
+    old_weights: Mapped[dict] = mapped_column(JSONB)
+    new_weights: Mapped[dict] = mapped_column(JSONB)
+    total_cost_try: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal('0'))
+    value_before_try: Mapped[Decimal] = mapped_column(Numeric(16, 2))
+
+
+class Islem(Taban):
+    """Bir uygulamanın içindeki tek bir al / sat (trades)."""
+    __tablename__ = 'trades'
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    rebalance_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('rebalances.id', ondelete='CASCADE'))
+    asset_id: Mapped[int] = mapped_column(ForeignKey('assets.id'))
+    side: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(20, 6))
+    price_try: Mapped[Decimal] = mapped_column(Numeric(18, 6))
+    commission_try: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal('0'))
+    slippage_try: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal('0'))
+    tax_try: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal('0'))
