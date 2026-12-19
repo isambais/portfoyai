@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { GradientBg } from '@/components/gradient-bg';
+import { usePortfoyler } from '@/hooks/use-portfoyler';
 import { mockAgents, mockModelInfo, mockModelStats, mockRecommendation, mockSeedWeights } from '@/data/mock';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatPct } from '@/utils/format';
@@ -32,6 +33,7 @@ const QUESTIONS = ['Neden altın?', 'Bu öneri riskli mi?', 'Uygulamazsam ne olu
 
 export default function AiScreen() {
   const r = mockRecommendation;
+  const { secili } = usePortfoyler();
   const conf = CONF[r.confidence];
   const top = biggestChange(r);
   const [hero, setHero] = useState({ w: 0, h: 0 });
@@ -108,7 +110,7 @@ export default function AiScreen() {
               })}
             </View>
 
-            <Pressable style={styles.heroCta} onPress={() => router.push({ pathname: '/oneri/[id]', params: { id: r.id } })}>
+            <Pressable style={styles.heroCta} onPress={() => secili && router.push({ pathname: '/oneri/[id]', params: { id: secili.id } })}>
               <Text style={styles.heroCtaText}>Öneriyi incele</Text>
               <Ionicons name="arrow-forward" size={16} color={colors.primary.pressed} />
             </Pressable>

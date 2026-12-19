@@ -270,10 +270,22 @@ async def _ana():
     # FR-032: vadesi gelen otomatik eklemeler, emirlerden ÖNCE (eklenen para aynı gün kullanılabilsin)
     from app.portfoy.otomatik import _ana as otomatik_para
     await otomatik_para()
+    print('· Onaylanan öneriler…', flush=True)
+    from app.oneri.uygula import _ana as onerileri_uygula
+    try:
+        await onerileri_uygula()
+    except Exception as e:                                 # noqa: BLE001 — zincirin kalanı yine çalışsın
+        print(f'  ! onaylı öneriler uygulanamadı: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Bekleyen emirler…', flush=True)
     # Fiyatlar geldi → bekleyen al/sat emirlerini t+1 kapanışıyla gerçekleştir (FR-035)
     from app.emir.gerceklestir import _ana as emirleri_gerceklestir
     await emirleri_gerceklestir()
+    print('· Yeni öneriler…', flush=True)
+    from app.oneri.uret import _ana as oneri_uret
+    try:
+        await oneri_uret()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! öneri üretimi hata verdi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Günlük portföy değerleri…', flush=True)
     # Emirler uygulandı → portföylerin günlük değerleri (grafik ve risk kartları için)
     from app.portfoy.anlik import _ana as anliklari_yaz

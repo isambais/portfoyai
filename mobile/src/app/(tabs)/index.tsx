@@ -14,7 +14,6 @@ import {
   mockCurrencies,
   mockMacro,
   mockPortfolio,
-  mockRecommendation,
   mockUnreadNotifications,
   mockUser,
 } from '@/data/mock';
@@ -211,7 +210,7 @@ export default function HomeScreen() {
           {/* ── 4) HAP BUTON (FR-033: önce detay/onay) ─── */}
           <Pressable
             style={styles.cta}
-            onPress={() => router.push({ pathname: '/oneri/[id]', params: { id: mockRecommendation.id } })}
+            onPress={() => secili && router.push({ pathname: '/oneri/[id]', params: { id: secili.id } })}
           >
             <Text style={styles.ctaText}>ÖNERİYİ İNCELE</Text>
           </Pressable>

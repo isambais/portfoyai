@@ -81,6 +81,7 @@ from decimal import Decimal                                    # noqa: E402
 from datetime import date                                       # noqa: E402
 
 from sqlalchemy import Boolean, Date, Numeric                   # noqa: E402
+from sqlalchemy.dialects.postgresql import JSONB as JSONB_      # noqa: E402
 
 
 class Varlik(Taban):
@@ -105,6 +106,7 @@ class Portfoy(Taban):
     auto_topup_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))    # FR-032
     auto_topup_day: Mapped[int | None] = mapped_column(SmallInteger)
     auto_topup_since: Mapped['date | None'] = mapped_column(Date)
+    model_config: Mapped[dict | None] = mapped_column(JSONB_)   # FR-028: izlenen model {"model": "maks_sharpe"}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

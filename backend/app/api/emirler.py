@@ -70,6 +70,7 @@ class EmirYaniti(BaseModel):
 class PozisyonYaniti(BaseModel):
     varlik: str
     ad: str
+    tur: str                    # stock | gold | silver | fx | commodity | crypto | index (dağılım halkası için)
     miktar: Decimal
     ort_maliyet: Decimal | None
     son_fiyat: Decimal | None
@@ -203,7 +204,7 @@ async def pozisyonlar(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullan
         deger = (poz.quantity * f[1]).quantize(hesap.KURUS) if f else None
         maliyet = poz.quantity * poz.avg_cost_try if poz.avg_cost_try else None
         kz = (deger - maliyet).quantize(hesap.KURUS) if deger is not None and maliyet else None
-        liste.append(PozisyonYaniti(varlik=v.symbol, ad=v.name, miktar=poz.quantity, ort_maliyet=poz.avg_cost_try,
+        liste.append(PozisyonYaniti(varlik=v.symbol, ad=v.name, tur=v.asset_type, miktar=poz.quantity, ort_maliyet=poz.avg_cost_try,
                                     son_fiyat=f[1] if f else None, son_fiyat_gunu=f[0] if f else None, deger=deger,
                                     kar_zarar=kz, kar_zarar_yuzde=round(float(kz / maliyet) * 100, 2) if kz is not None else None,
                                     agirlik=None))

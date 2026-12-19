@@ -25,9 +25,16 @@ import { formatPct, formatTL, splitMoney } from '@/utils/format';
 // Renk YATIRIM TÜRÜNE bağlı, sıraya değil
 const ASSET_CLASS_COLORS: Record<string, string> = {
   'Hisse (BIST)': colors.chart[0],
-  'Mevduat / Fon': colors.chart[1],
+  Nakit: colors.chart[1],
   Altın: colors.chart[2],
   Döviz: colors.chart[3],
+  Gümüş: '#94A3B8',
+  Emtia: '#A16207',
+  Kripto: '#DB2777',
+  'Yurt dışı endeks': '#0891B2',
+};
+const TUR_ETIKET: Record<string, string> = {
+  stock: 'Hisse (BIST)', gold: 'Altın', silver: 'Gümüş', fx: 'Döviz', commodity: 'Emtia', crypto: 'Kripto', index: 'Yurt dışı endeks',
 };
 
 const MAX_WEIGHT = 40; // FR-045: tek yatırım sınırı
@@ -224,8 +231,23 @@ export default function PortfoyScreen() {
   );
   const youVsAi = mockComparison[1].ret - mockComparison[0].ret; // AI − sen
 
-  const typeHoldings = p.holdings.filter((h) => h.type === selectedType);
-  const typePct = typeHoldings.reduce((s, h) => s + h.pct, 0);
+  // "Paran nerede?": gerçek pozisyonlar türe göre + nakit (yüzdeler toplam değere göre)
+  const toplamDeger = poz?.toplam_deger ?? secili?.nakit ?? 0;
+  const dagilim = (() => {
+    const t: Record<string, number> = {};
+    for (const x of poz?.pozisyonlar ?? []) {
+      const k = TUR_ETIKET[x.tur] ?? x.tur;
+      t[k] = (t[k] ?? 0) + (x.deger ?? 0);
+    }
+    if ((poz?.nakit ?? secili?.nakit ?? 0) > 0) t.Nakit = poz?.nakit ?? secili?.nakit ?? 0;
+    return Object.entries(t)
+      .map(([label, v]) => ({ label, pct: toplamDeger > 0 ? Number(((v / toplamDeger) * 100).toFixed(1)) : 0, deger: v }))
+      .sort((a, b) => b.pct - a.pct);
+  })();
+  const typeHoldings = (poz?.pozisyonlar ?? [])
+    .filter((x) => (TUR_ETIKET[x.tur] ?? x.tur) === selectedType)
+    .map((x) => ({ asset: x.varlik, deger: x.deger ?? 0, pct: toplamDeger > 0 ? Number((((x.deger ?? 0) / toplamDeger) * 100).toFixed(1)) : 0 }));
+  const secilenDilim = dagilim.find((d) => d.label === selectedType);
 
   // FR-045: yoğunlaşma (gerçek ağırlıklardan)
   const yg = perf?.yogunlasma;
@@ -380,7 +402,7 @@ export default function PortfoyScreen() {
           <View style={[styles.glass, styles.ornek]}>
             <Ionicons name="flask-outline" size={16} color={colors.warning.text} />
             <Text style={[styles.caption, { flex: 1, color: colors.warning.text }]}>
-              Varlıkların, emirlerin, otomatik para planın, değer grafiği ve risk kartı gerçektir. "Paran nerede?", "Modeli dinleseydin?" ve karşılaştırma kartları henüz örnek veridir.
+              Varlıkların, emirlerin, otomatik para planın, değer grafiği, dağılım ve risk kartları gerçektir. "Modeli dinleseydin?" ve karşılaştırma kartları henüz örnek veridir.
             </Text>
           </View>
 
@@ -486,7 +508,7 @@ export default function PortfoyScreen() {
           <View style={styles.glass}>
             <Text style={styles.cardHeading}>Paran nerede?</Text>
             <Donut
-              data={p.allocation.map((x) => ({ ...x, color: ASSET_CLASS_COLORS[x.label] ?? colors.text.secondary }))}
+              data={dagilim.map((x) => ({ label: x.label, pct: x.pct, color: ASSET_CLASS_COLORS[x.label] ?? colors.text.secondary }))}
               selected={selectedType}
               onSelect={setSelectedType}
             />
@@ -494,13 +516,13 @@ export default function PortfoyScreen() {
               <View style={styles.inner}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.bodyMedium}>{selectedType}</Text>
-                  <Text style={styles.bodyMedium}>{formatTL((typePct / 100) * p.totalValue)}</Text>
+                  <Text style={styles.bodyMedium}>{formatTL(secilenDilim?.deger ?? 0)}</Text>
                 </View>
                 {typeHoldings.map((h) => (
                   <View key={h.asset} style={styles.rowBetween}>
                     <Text style={styles.body}>{h.asset}</Text>
                     <Text style={styles.body}>
-                      %{h.pct} · {formatTL((h.pct / 100) * p.totalValue)}
+                      %{h.pct} · {formatTL(h.deger)}
                     </Text>
                   </View>
                 ))}

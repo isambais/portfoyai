@@ -6,7 +6,7 @@ Swagger:                           http://localhost:8000/docs
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
-from app.api import emirler, kimlik, performans, portfoyler, saglik, varliklar
+from app.api import emirler, kimlik, oneriler, performans, portfoyler, saglik, varliklar
 from app.core.ayarlar import ayarlar
 from app.core.veritabani import motor
 
@@ -32,6 +32,7 @@ def uygulama_olustur() -> FastAPI:
     app.include_router(portfoyler.router)
     app.include_router(emirler.router)
     app.include_router(performans.router)
+    app.include_router(oneriler.router)
     return app
 
 

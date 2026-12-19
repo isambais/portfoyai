@@ -29,6 +29,7 @@ export type Emir = {
 export type Pozisyon = {
   varlik: string;
   ad: string;
+  tur: string;
   miktar: number;
   ort_maliyet: number | null;
   son_fiyat: number | null;
