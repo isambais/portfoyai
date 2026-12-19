@@ -77,7 +77,8 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
     if kod != 'maks_sharpe':
         return 'model_hazir_degil'                         # SAC-TKAN: ikinci aşama
     ay_basi = gun.replace(day=1)
-    var = await db.scalar(text('SELECT count(*) FROM recommendations WHERE portfolio_id = :p AND rec_date >= :b'),
+    var = await db.scalar(text("SELECT count(*) FROM recommendations WHERE portfolio_id = :p AND rec_date >= :b "
+                                "AND status <> 'expired'"),   # varlık/model değişince süresi dolan sayılmaz
                           {'p': p.id, 'b': ay_basi})
     if var:
         return 'bu_ay_var'
@@ -85,14 +86,18 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
                               .where(PortfoyEvreni.portfolio_id == p.id, Varlik.tradable))).all()
     px = await fiyat_gecmisi(db, [a for a, _ in evren], gun)
     if px.empty:
+        print(f'  · {p.name}: evrendeki varlıkların son 400 günde fiyatı yok', flush=True)
         return 'fiyat_yok'
     sembol = dict(evren)
     px = px.dropna(axis=1, how='all')
     if px.shape[1] < EN_AZ_VARLIK:
+        print(f'  · {p.name}: evrende {len(evren)} varlık, fiyatı olan {px.shape[1]} → öneri için en az '
+              f'{EN_AZ_VARLIK} gerekir ({", ".join(sorted(sembol.values()))})', flush=True)
         return 'yetersiz_evren'                            # %40 sınırıyla %100'e ulaşılamaz
     w = markowitz.maks_sharpe(px)
     w = w[w > 1e-6]
     if len(w) < EN_AZ_VARLIK or abs(float(w.sum()) - 1) > 1e-3:
+        print(f'  · {p.name}: model yalnız {len(w)} varlığa ağırlık verdi (toplam {float(w.sum()):.3f})', flush=True)
         return 'yetersiz_evren'
     yuzde = yuzdeye({a: float(v) for a, v in w.items()})
     w = pd.Series({a: v / 100 for a, v in yuzde.items()})

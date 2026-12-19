@@ -126,3 +126,25 @@ def test_iki_varlikla_oneri_yok(istemci, ali):
     gecmis_fiyatlar()
     assert calistir(hepsini_uret) == {'yetersiz_evren': 1}
     assert istemci.get(f'{PF}/{pid}/oneri', headers=ali).json() is None
+
+
+
+@pytest.mark.db
+def test_varlik_ekle_sonra_oneri(istemci, ali):
+    pid = istemci.post(PF, headers=ali, json=dict(ad='Ana', baslangic_sermayesi=100000,
+                                                  varliklar=['THYAO', 'XAU_G'])).json()['id']
+    gecmis_fiyatlar()
+    assert calistir(hepsini_uret) == {'yetersiz_evren': 1}
+    r = istemci.put(f'{PF}/{pid}/varliklar', headers=ali, json={'varliklar': ['THYAO', 'XAU_G', 'USDTRY']})
+    assert r.status_code == 200 and r.json()['varliklar'] == ['THYAO', 'USDTRY', 'XAU_G']
+    assert calistir(hepsini_uret) == {'uretildi': 1}
+    assert istemci.put(f'{PF}/{pid}/varliklar', headers=ali, json={'varliklar': ['THYAO']}).status_code == 422
+    assert istemci.put(f'{PF}/{pid}/varliklar', headers=ali, json={'varliklar': ['THYAO', 'YOKBOYLE']}).status_code == 422
+    # bekleyen önerisi olan portföyde evren değişince öneri süresi dolar, bu ay yenisi üretilebilir
+    istemci.put(f'{PF}/{pid}/varliklar', headers=ali, json={'varliklar': ['THYAO', 'XAU_G', 'USDTRY', 'BIMAS']}).raise_for_status()
+    assert sorgu("SELECT count(*) FROM recommendations WHERE status = 'expired'") == 1
+    # elde tutulan varlık çıkarılamaz
+    sorgu(f"INSERT INTO holdings (portfolio_id, asset_id, quantity) VALUES ('{pid}', "
+          "(SELECT id FROM assets WHERE symbol = 'THYAO'), 5)")
+    r = istemci.put(f'{PF}/{pid}/varliklar', headers=ali, json={'varliklar': ['XAU_G', 'USDTRY']})
+    assert r.status_code == 422 and 'THYAO' in str(r.json())

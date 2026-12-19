@@ -259,7 +259,7 @@ export default function PortfoyScreen() {
       <View style={styles.screen}>
         <GradientBg />
         <SafeAreaView style={[{ flex: 1 }, styles.bos]} edges={['top']}>
-          {!yuklendi || yukleniyor ? (
+          {yukleniyor || (!yuklendi && !hata) ? (
             <ActivityIndicator color={colors.accent.default} />
           ) : hata ? (
             <>
@@ -340,10 +340,19 @@ export default function PortfoyScreen() {
             <View style={styles.glass}>
               <View style={styles.rowBetween}>
                 <Text style={styles.cardHeading}>Varlıkların</Text>
-                <Pressable style={styles.alSatBtn} onPress={() => router.push('/al-sat')} accessibilityLabel="Al / Sat">
-                  <Ionicons name="swap-horizontal" size={16} color={colors.text.inverse} />
-                  <Text style={styles.alSatText}>Al / Sat</Text>
-                </Pressable>
+                <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                  <Pressable
+                    style={styles.duzenleBtn}
+                    onPress={() => secili && router.push({ pathname: '/portfoy-varliklar', params: { id: secili.id } })}
+                    accessibilityLabel="Varlıkları düzenle"
+                  >
+                    <Ionicons name="options-outline" size={16} color={colors.text.primary} />
+                  </Pressable>
+                  <Pressable style={styles.alSatBtn} onPress={() => router.push('/al-sat')} accessibilityLabel="Al / Sat">
+                    <Ionicons name="swap-horizontal" size={16} color={colors.text.inverse} />
+                    <Text style={styles.alSatText}>Al / Sat</Text>
+                  </Pressable>
+                </View>
               </View>
               {poz === null ? (
                 <ActivityIndicator color={colors.accent.default} />
@@ -830,6 +839,7 @@ const styles = StyleSheet.create({
   },
   link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
   alSatBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.text.primary, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 8 },
+  duzenleBtn: { width: 34, height: 34, borderRadius: radius.full, backgroundColor: 'rgba(30,41,59,0.08)', alignItems: 'center', justifyContent: 'center' },
   alSatText: { ...typography.caption, fontWeight: '700', color: colors.text.inverse },
 
   tableRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 6, paddingHorizontal: spacing.xs },

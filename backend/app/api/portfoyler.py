@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.bagimliliklar import aktif_kullanici
@@ -30,6 +30,10 @@ class PortfoyIstegi(BaseModel):
     ad: str = Field(min_length=1, max_length=40, examples=['Ana portföy'])
     baslangic_sermayesi: Decimal = Field(examples=[100000])
     varliklar: list[str] = Field(examples=[['THYAO', 'XAU_G', 'USDTRY']])
+
+
+class VarlikIstegi(BaseModel):
+    varliklar: list[str] = Field(examples=[['THYAO', 'XAU_G', 'USDTRY', 'BIMAS']])
 
 
 class AdIstegi(BaseModel):
@@ -198,3 +202,36 @@ async def nakit_hareketleri(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_
     sonuc = await db.scalars(select(NakitHareketi).where(NakitHareketi.portfolio_id == p.id)
                              .order_by(NakitHareketi.created_at.desc(), NakitHareketi.id))
     return [NakitHareketiYaniti(tur=TURLER.get(h.kind, h.kind), tutar=h.amount, zaman=h.created_at) for h in sonuc]
+
+
+@router.put('/{portfoy_id}/varliklar', response_model=PortfoyDetayi,
+            summary='Yatırım yapılabilecek varlıkları değiştir (FR-028, FR-029)')
+async def varliklari_degistir(portfoy_id: uuid.UUID, istek: VarlikIstegi, k: Kullanici = Depends(aktif_kullanici),
+                              db: AsyncSession = Depends(oturum_al)):
+    """Elde tutulan ya da bekleyen emri olan varlık çıkarılamaz. Değişince bekleyen model önerisi geçersiz olur."""
+    p = await _sahip_olunan(db, portfoy_id, k)
+    semboller = sorted({s.strip().upper() for s in istek.varliklar})
+    if len(semboller) < EN_AZ_VARLIK:
+        raise HTTPException(422, {'mesaj': 'Portföy kurala uymuyor', 'eksik': ['en az 2 farklı varlık']})
+    bulunan = (await db.scalars(select(Varlik).where(Varlik.symbol.in_(semboller), Varlik.tradable))).all()
+    bilinmeyen = sorted(set(semboller) - {v.symbol for v in bulunan})
+    if bilinmeyen:
+        raise HTTPException(422, {'mesaj': 'Bilinmeyen ya da işlem görmeyen varlık', 'varliklar': bilinmeyen})
+
+    yeni = {v.id for v in bulunan}
+    kilitli = (await db.execute(text(
+        "SELECT a.symbol FROM assets a WHERE a.id <> ALL(:yeni) AND (a.id IN (SELECT asset_id FROM holdings "
+        "WHERE portfolio_id = :p AND quantity > 0) OR a.id IN (SELECT asset_id FROM orders WHERE portfolio_id = :p "
+        "AND status = 'pending')) ORDER BY a.symbol"), {'yeni': list(yeni), 'p': p.id})).scalars().all()
+    if kilitli:
+        raise HTTPException(422, {'mesaj': 'Elinde olan ya da bekleyen emri olan varlık çıkarılamaz', 'varliklar': list(kilitli)})
+
+    eski = set(await db.scalars(select(PortfoyEvreni.asset_id).where(PortfoyEvreni.portfolio_id == p.id)))
+    if eski != yeni:
+        await db.execute(delete(PortfoyEvreni).where(PortfoyEvreni.portfolio_id == p.id,
+                                                     PortfoyEvreni.asset_id.not_in(yeni)))
+        db.add_all([PortfoyEvreni(portfolio_id=p.id, asset_id=a) for a in yeni - eski])
+        await db.execute(text("UPDATE recommendations SET status = 'expired' WHERE portfolio_id = :p "
+                              "AND status = 'pending'"), {'p': p.id})
+    await db.commit()
+    return await _detay(db, p)

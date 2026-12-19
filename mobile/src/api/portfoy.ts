@@ -41,6 +41,8 @@ export const portfoyApi = {
     portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/para-ekle`, { ...Y, yontem: 'POST', govde: { tutar } })),
   otomatikPara: async (id: string, tutar: number, gun: number) =>
     portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/otomatik-para`, { ...Y, yontem: 'PUT', govde: { tutar, gun } })),
+  varliklariDegistir: async (id: string, varliklar: string[]) =>
+    portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/varliklar`, { ...Y, yontem: 'PUT', govde: { varliklar } })),
   otomatikDurdur: async (id: string) => portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/otomatik-para`, { ...Y, yontem: 'DELETE' })),
   hareketler: async (id: string) =>
     (await api<Ham[]>(`${PF}/${id}/nakit-hareketleri`, Y)).map((h) => ({ ...h, tutar: Number(h.tutar) }) as NakitHareketi),

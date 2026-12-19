@@ -136,6 +136,11 @@ export default function RecommendationDetailScreen() {
                 (toplam %10'dan az) masraf olmasın diye öneri gelmez.
               </Text>
               <Notice variant="info" message="Öneri için portföyünde fiyatı olan en az 3 yatırım olmalı: bir yatırıma en fazla %40 ayrılabilir." />
+              <Pressable style={styles.ghostPill} onPress={() => router.push({ pathname: '/portfoy-varliklar', params: { id: pid } })}>
+                <Text style={styles.ghostPillText}>VARLIKLARI DÜZENLE</Text>
+                <Ionicons name="options-outline" size={18} color={colors.text.primary} />
+              </Pressable>
+              <Text style={styles.caption}>Değişiklikten sonra öneri, bir sonraki günlük güncellemede üretilir.</Text>
             </View>
           )}
 
