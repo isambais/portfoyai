@@ -76,8 +76,13 @@ export type Performans = {
   gunler: string[];
   portfoy: number[]; // zaman ağırlıklı getiri endeksi (ilk gün 100): para eklemek getiri sayılmaz
   xu100: (number | null)[];
-  getiri: number | null; // 0.012 = %1,2
+  enflasyon: (number | null)[]; // TÜFE, ilk gün 100 (o gün bilinen değer)
+  getiri: number | null; // 0.012 = %1,2 (nominal TL)
   xu100_getiri: number | null;
+  enflasyon_getiri: number | null;
+  reel_getiri: number | null; // enflasyondan arındırılmış (FR-041)
+  sharpe: number | null; // risksiz getiri: TCMB fonlama (FR-043)
+  sortino: number | null;
   oynaklik: number | null; // yıllık; en az 20 günlük getiri gerekir
   en_buyuk_dusus: number | null; // −0.08
   riskteki_deger_95: number | null; // TL

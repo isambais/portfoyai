@@ -9,6 +9,7 @@ export type Portfoy = {
   nakit: number;
   baslangic_sermayesi: number | null;
   olusturma: string;
+  otomatik_para: { tutar: number; gun: number; sonraki: string } | null; // FR-032
 };
 export type PortfoyDetay = Portfoy & { varliklar: string[] };
 export type Varlik = { sembol: string; ad: string; tur: string; sektor: string | null; para_birimi: string };
@@ -16,8 +17,15 @@ export type NakitHareketi = { tur: 'baslangic' | 'ekleme' | 'otomatik_ekleme'; t
 
 type Ham = Record<string, unknown>;
 const sayi = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-const portfoy = <T extends Portfoy>(h: Ham) =>
-  ({ ...h, nakit: Number(h.nakit), baslangic_sermayesi: sayi(h.baslangic_sermayesi) }) as T;
+const portfoy = <T extends Portfoy>(h: Ham) => {
+  const o = h.otomatik_para as Ham | null | undefined;
+  return {
+    ...h,
+    nakit: Number(h.nakit),
+    baslangic_sermayesi: sayi(h.baslangic_sermayesi),
+    otomatik_para: o ? { tutar: Number(o.tutar), gun: Number(o.gun), sonraki: String(o.sonraki) } : null,
+  } as T;
+};
 
 const PF = '/api/v1/portfoyler';
 const Y = { yetkili: true } as const;
@@ -31,6 +39,9 @@ export const portfoyApi = {
   sil: (id: string) => api<void>(`${PF}/${id}`, { ...Y, yontem: 'DELETE' }),
   paraEkle: async (id: string, tutar: number) =>
     portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/para-ekle`, { ...Y, yontem: 'POST', govde: { tutar } })),
+  otomatikPara: async (id: string, tutar: number, gun: number) =>
+    portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/otomatik-para`, { ...Y, yontem: 'PUT', govde: { tutar, gun } })),
+  otomatikDurdur: async (id: string) => portfoy<PortfoyDetay>(await api<Ham>(`${PF}/${id}/otomatik-para`, { ...Y, yontem: 'DELETE' })),
   hareketler: async (id: string) =>
     (await api<Ham[]>(`${PF}/${id}/nakit-hareketleri`, Y)).map((h) => ({ ...h, tutar: Number(h.tutar) }) as NakitHareketi),
   varliklar: () => api<Varlik[]>('/api/v1/varliklar'),

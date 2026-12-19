@@ -1,8 +1,9 @@
 -- ═══════════════════════════════════════════════════════════════════
 -- PortföyAI · Veritabanı şeması · PostgreSQL 16
--- Sürüm 1.2 · Hafta 5 · Ayrıntılı açıklama: veritabani_semasi.md
+-- Sürüm 1.3 · Hafta 5 · Ayrıntılı açıklama: veritabani_semasi.md
 -- v1.1: assets.asset_type'a İP3 evrenindeki silver, commodity, crypto eklendi
 -- v1.2: orders tablosu (serbest al/sat emirleri, t+1 kapanışta gerçekleşir; FR-129)
+-- v1.3: portfolios.auto_topup_since (otomatik para ekleme planının başladığı gün; FR-032)
 -- Bu dosyayı değiştirirken veritabani_semasi.md içindeki ER diyagramını
 -- ve veri sözlüğünü de güncelleyin. Kurallar: schema_test.sql
 -- ═══════════════════════════════════════════════════════════════════
@@ -461,6 +462,7 @@ CREATE TABLE portfolios (
   cash numeric(14,2) NOT NULL DEFAULT 0 CHECK (cash >= 0),
   auto_topup_amount numeric(12,2) CHECK (auto_topup_amount > 0),
   auto_topup_day smallint CHECK (auto_topup_day BETWEEN 1 AND 28),
+  auto_topup_since date,
   created_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
   CHECK (kind = 'real' OR initial_capital IS NOT NULL)
@@ -475,6 +477,7 @@ COMMENT ON COLUMN portfolios.initial_capital IS 'Başlangıç sermayesi ≥ 1.00
 COMMENT ON COLUMN portfolios.cash IS 'Yatırılmamış nakit (sanal bakiye)';
 COMMENT ON COLUMN portfolios.auto_topup_amount IS 'Aylık otomatik sanal para (FR-032)';
 COMMENT ON COLUMN portfolios.auto_topup_day IS 'Ayın kaçında eklenir';
+COMMENT ON COLUMN portfolios.auto_topup_since IS 'Planın kurulduğu gün; ilk ekleme bu günden SONRAKİ ilk ödeme günüdür (v1.3)';
 COMMENT ON COLUMN portfolios.created_at IS 'Oluşturulma zamanı';
 COMMENT ON COLUMN portfolios.deleted_at IS 'Silindiyse zamanı (FR-030)';
 CREATE INDEX portfolios_user_idx ON portfolios (user_id) WHERE deleted_at IS NULL;

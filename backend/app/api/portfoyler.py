@@ -1,9 +1,9 @@
-"""Sanal portföy uç noktaları (UC-12, UC-13 · FR-028 – FR-031 · NFR-012).
+"""Sanal portföy uç noktaları (UC-12, UC-13 · FR-028 – FR-032 · NFR-012).
 
 Her uç nokta giriş ister. Başka bir kullanıcının portföyüne erişim → 403 (NFR-012).
 """
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -14,7 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.bagimliliklar import aktif_kullanici
 from app.core.guvenlik import simdi
 from app.core.veritabani import oturum_al
+from app.emir.hesap import bugun
 from app.modeller import Kullanici, NakitHareketi, Portfoy, PortfoyEvreni, Varlik
+from app.portfoy.otomatik import sonraki_odeme
 
 router = APIRouter(prefix='/api/v1/portfoyler', tags=['portföy'])
 
@@ -38,6 +40,17 @@ class ParaIstegi(BaseModel):
     tutar: Decimal = Field(gt=0, le=EN_FAZLA_EKLEME, examples=[5000])
 
 
+class OtomatikParaIstegi(BaseModel):
+    tutar: Decimal = Field(gt=0, le=EN_FAZLA_EKLEME, examples=[2000])
+    gun: int = Field(ge=1, le=28, description='Ayın kaçında (1–28: her ayda olan günler)', examples=[1])
+
+
+class OtomatikPara(BaseModel):
+    tutar: Decimal
+    gun: int
+    sonraki: date
+
+
 class PortfoyOzeti(BaseModel):
     id: uuid.UUID
     ad: str
@@ -45,6 +58,7 @@ class PortfoyOzeti(BaseModel):
     nakit: Decimal
     baslangic_sermayesi: Decimal | None
     olusturma: datetime
+    otomatik_para: OtomatikPara | None = None   # FR-032
 
 
 class NakitHareketiYaniti(BaseModel):
@@ -61,8 +75,12 @@ class PortfoyDetayi(PortfoyOzeti):
 
 
 def _ozet(p: Portfoy) -> PortfoyOzeti:
+    plan = None
+    if p.auto_topup_amount is not None and p.auto_topup_day and p.auto_topup_since:
+        plan = OtomatikPara(tutar=p.auto_topup_amount, gun=p.auto_topup_day,
+                            sonraki=sonraki_odeme(p.auto_topup_since, p.auto_topup_day, bugun()))
     return PortfoyOzeti(id=p.id, ad=p.name, tur='sanal' if p.kind == 'virtual' else 'gerçek', nakit=p.cash,
-                        baslangic_sermayesi=p.initial_capital, olusturma=p.created_at)
+                        baslangic_sermayesi=p.initial_capital, olusturma=p.created_at, otomatik_para=plan)
 
 
 async def _sahip_olunan(db: AsyncSession, portfoy_id: uuid.UUID, k: Kullanici) -> Portfoy:
@@ -147,6 +165,27 @@ async def para_ekle(portfoy_id: uuid.UUID, istek: ParaIstegi, k: Kullanici = Dep
     p = await _sahip_olunan(db, portfoy_id, k)
     p.cash += istek.tutar
     db.add(NakitHareketi(portfolio_id=p.id, kind='topup', amount=istek.tutar))
+    await db.commit()
+    return await _detay(db, p)
+
+
+@router.put('/{portfoy_id}/otomatik-para', response_model=PortfoyDetayi,
+            summary='Otomatik para ekleme planı kur / değiştir (FR-032)')
+async def otomatik_para(portfoy_id: uuid.UUID, istek: OtomatikParaIstegi, k: Kullanici = Depends(aktif_kullanici),
+                        db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    if p.kind != 'virtual':
+        raise HTTPException(422, 'Otomatik para ekleme yalnız sanal portföyde kullanılabilir')
+    p.auto_topup_amount, p.auto_topup_day, p.auto_topup_since = istek.tutar, istek.gun, bugun()
+    await db.commit()
+    return await _detay(db, p)
+
+
+@router.delete('/{portfoy_id}/otomatik-para', response_model=PortfoyDetayi, summary='Otomatik para eklemeyi durdur')
+async def otomatik_para_durdur(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullanici),
+                               db: AsyncSession = Depends(oturum_al)):
+    p = await _sahip_olunan(db, portfoy_id, k)
+    p.auto_topup_amount = p.auto_topup_day = p.auto_topup_since = None
     await db.commit()
     return await _detay(db, p)
 

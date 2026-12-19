@@ -123,11 +123,19 @@ async def anlik_yaz(db: AsyncSession, p: Portfoy) -> list[dict]:
     return seri
 
 
-def performans(seri: list[dict], xu100: dict[date, float]) -> dict:
-    """Zaman ağırlıklı getiri endeksi, XU100 endeksi ve risk ölçüleri."""
+def performans(seri: list[dict], xu100: dict[date, float], tufe: list[float | None] | None = None,
+               fonlama: list[float | None] | None = None) -> dict:
+    """Zaman ağırlıklı getiri endeksi, XU100 ve enflasyon endeksleri, risk ölçüleri.
+
+    tufe, fonlama: her gün 18:30'da bilinen değer (seri ile aynı sırada). Fonlama, Sharpe/Sortino'da günlük
+    risksiz getiri olarak kullanılır: rf = fonlama / 100 / 252 (veri hattı ve backtest motoruyla aynı).
+    Sortino'nun paydası yalnız negatif günlerin standart sapmasıdır (proje tanımı).
+    """
+    bos = dict(gunler=[], portfoy=[], xu100=[], enflasyon=[], getiri=None, xu100_getiri=None, enflasyon_getiri=None,
+               reel_getiri=None, oynaklik=None, en_buyuk_dusus=None, riskteki_deger_95=None, sharpe=None,
+               sortino=None, gun_sayisi=0)
     if not seri:
-        return dict(gunler=[], portfoy=[], xu100=[], getiri=None, xu100_getiri=None, oynaklik=None,
-                    en_buyuk_dusus=None, riskteki_deger_95=None, gun_sayisi=0)
+        return bos
     endeks, r = [100.0], []
     for once, simdi in zip(seri, seri[1:]):
         v0 = float(once['deger'])
@@ -141,9 +149,27 @@ def performans(seri: list[dict], xu100: dict[date, float]) -> dict:
     mdd = float((e / np.maximum.accumulate(e) - 1).min())
     yeterli = len(r) >= EN_AZ_GUN
     son_deger = float(seri[-1]['deger'])
+    getiri = endeks[-1] / 100 - 1
+
+    # Enflasyon çizgisi (FR-042) ve reel getiri (FR-041): o gün bilinen TÜFE, ilk günde 100
+    t0 = next((t for t in (tufe or []) if t), None)
+    enf = [round(t / t0 * 100, 4) if t0 and t else None for t in (tufe or [None] * len(gunler))]
+    enf_getiri = enf[-1] / 100 - 1 if enf and enf[-1] else None
+    reel = (1 + getiri) / (1 + enf_getiri) - 1 if enf_getiri is not None else None
+
+    # Sharpe / Sortino (FR-043): fazla getiri = r − rf; yıllıklandırma √252
+    sharpe = sortino = None
+    if yeterli and fonlama and all(f is not None for f in fonlama[1:]):
+        fazla = np.array(r) - np.array(fonlama[1:], dtype=float) / 100 / 252
+        sd = np.std(r, ddof=1)
+        neg = np.array([x for x in r if x < 0])
+        sharpe = round(float(fazla.mean() / sd * np.sqrt(252)), 4) if sd > 0 else None
+        sortino = round(float(fazla.mean() / np.std(neg, ddof=1) * np.sqrt(252)), 4) if len(neg) > 1 else None
     return dict(
-        gunler=gunler, portfoy=[round(v, 4) for v in endeks], xu100=xu,
-        getiri=round(endeks[-1] / 100 - 1, 6), xu100_getiri=round(xu[-1] / 100 - 1, 6) if xu[-1] else None,
+        gunler=gunler, portfoy=[round(v, 4) for v in endeks], xu100=xu, enflasyon=enf,
+        getiri=round(getiri, 6), xu100_getiri=round(xu[-1] / 100 - 1, 6) if xu[-1] else None,
+        enflasyon_getiri=round(enf_getiri, 6) if enf_getiri is not None else None,
+        reel_getiri=round(reel, 6) if reel is not None else None, sharpe=sharpe, sortino=sortino,
         oynaklik=round(float(np.std(r, ddof=1) * np.sqrt(252)), 6) if yeterli else None,
         en_buyuk_dusus=round(mdd, 6),
         riskteki_deger_95=round(float(-np.percentile(r, 5) * son_deger), 2) if yeterli else None,

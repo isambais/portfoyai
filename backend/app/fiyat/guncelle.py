@@ -243,6 +243,7 @@ async def guncelle(b, indir: Callable = yahoo_indir, bugun: date | None = None, 
 
 
 async def _ana():
+    print('· Fiyatlar Yahoo\'dan çekiliyor (gruplar hâlinde; istek sınırı olursa yeniden denenir)…', flush=True)
     b = await depo.baglan()
     try:
         s = await guncelle(b)
@@ -250,17 +251,30 @@ async def _ana():
     finally:
         await b.close()
     if s['durum'] == 'failed':
-        print('❌ Çekim başarısız:', s['hata'])
-        return
-    print(f"Durum: {s['durum']} · pencere {s['pencere']} → · önceki son gün {s['onceki_son']} → şimdi {yeni_son}")
-    print(f"Yeni işlem günü: {s['yeni_gun']} · yazılan satır: {s['eklenen']} "
-          f"(boşluğu doldurulan eski gün: {s['doldurulan']}) · işaretlenen sorun: {s['sorun']}")
-    if s['eksik']:
-        print("Yahoo'da gelmeyen varlık:", ', '.join(s['eksik']))
-    print('Ham çekim:', s['ham'])
+        print('❌ Fiyat çekimi başarısız (sonraki çalıştırmada tamamlanır):', s['hata'])
+    else:
+        print(f"Durum: {s['durum']} · pencere {s['pencere']} → · önceki son gün {s['onceki_son']} → şimdi {yeni_son}")
+        print(f"Yeni işlem günü: {s['yeni_gun']} · yazılan satır: {s['eklenen']} "
+              f"(boşluğu doldurulan eski gün: {s['doldurulan']}) · işaretlenen sorun: {s['sorun']}")
+        if s['eksik']:
+            print("Yahoo'da gelmeyen varlık:", ', '.join(s['eksik']))
+        print('Ham çekim:', s['ham'])
+    print('· Makro veri (EVDS)…', flush=True)
+    # Makro (TÜFE, fonlama, kur): EVDS'e ulaşılamazsa fiyat/emir işleri yine de devam eder
+    try:
+        from app.makro.guncelle import _ana as makro_guncelle
+        await makro_guncelle()
+    except Exception as e:
+        print(f'⚠ Makro güncellenemedi ({type(e).__name__}); grafikte enflasyon/Sharpe son bilinen veriyle hesaplanır')
+    print('· Otomatik para ekleme…', flush=True)
+    # FR-032: vadesi gelen otomatik eklemeler, emirlerden ÖNCE (eklenen para aynı gün kullanılabilsin)
+    from app.portfoy.otomatik import _ana as otomatik_para
+    await otomatik_para()
+    print('· Bekleyen emirler…', flush=True)
     # Fiyatlar geldi → bekleyen al/sat emirlerini t+1 kapanışıyla gerçekleştir (FR-035)
     from app.emir.gerceklestir import _ana as emirleri_gerceklestir
     await emirleri_gerceklestir()
+    print('· Günlük portföy değerleri…', flush=True)
     # Emirler uygulandı → portföylerin günlük değerleri (grafik ve risk kartları için)
     from app.portfoy.anlik import _ana as anliklari_yaz
     await anliklari_yaz()
