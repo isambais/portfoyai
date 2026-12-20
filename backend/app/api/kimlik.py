@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +21,8 @@ from app.core.guvenlik import (ERISIM_SURESI, KILIT_ESIGI, KILIT_SURESI, KOD_DEN
                                SAHTE_OZET, TEKRAR_BEKLEME, YENILEME_SURESI, coz, eposta_normal,
                                erisim_token_uret, kod_ozeti, kod_uret, ozet, sifre_dogru, sifre_eksikleri,
                                sifre_hashle, sifrele, simdi, telefon_maskele, telefon_normal,
-                               yenileme_ozeti, yenileme_token_uret)
+                               yenileme_ozeti, yenileme_token_uret, sifirlama_token_coz, sifirlama_token_uret,
+                               sifre_izi)
 from app.core.veritabani import oturum_al
 from app.modeller import DogrulamaKodu, GirisOturumu, Kullanici, KullaniciOnayi, OnayBelgesi
 
@@ -63,6 +64,25 @@ class GirisKodIstegi(BaseModel):
     cihaz: str | None = Field(default=None, max_length=80, examples=['Android · Pixel 7'])
 
 
+class SifirlamaIstegi(BaseModel):
+    kimlik: str = Field(description='E-posta ya da telefon (kod bu kanala gider)')
+
+
+class SifirlamaKodIstegi(BaseModel):
+    kimlik: str
+    kod: str = Field(pattern=r'^\d{6}$')
+
+
+class SifirlamaTokenYaniti(BaseModel):
+    sifirlama_token: str
+    sure_sn: int = 600
+
+
+class YeniSifreIstegi(BaseModel):
+    sifirlama_token: str
+    yeni_sifre: str = Field(max_length=128)
+
+
 class YenilemeIstegi(BaseModel):
     yenileme_token: str
 
@@ -93,6 +113,7 @@ class BenYaniti(BaseModel):
     risk_profili: str
     dil: str
     tema: str
+    pin_anahtari: str                # FR-138: aynı hesap + aynı şifre → telefondaki PIN korunur; şifre değişince değişir
 
 
 class OnayMetni(BaseModel):
@@ -307,4 +328,55 @@ async def cikis(istek: YenilemeIstegi, db: AsyncSession = Depends(oturum_al)):
 async def ben(k: Kullanici = Depends(aktif_kullanici)):
     return BenYaniti(id=k.id, ad_soyad=k.full_name, eposta=coz(k.email_enc),
                      telefon=telefon_maskele(coz(k.phone_enc)), eposta_dogrulandi=k.email_verified_at is not None,
-                     rol=k.role, risk_profili=k.risk_profile, dil=k.language, tema=k.theme)
+                     rol=k.role, risk_profili=k.risk_profile, dil=k.language, tema=k.theme,
+                     pin_anahtari=hashlib.sha256(f'{k.id}:{sifre_izi(k.password_hash)}'.encode()).hexdigest()[:24])
+
+
+# ── FR-011: şifre sıfırlama ───────────────────────────────────────────────────
+GENEL = 'Bu bilgiyle bir hesap varsa birkaç saniye içinde kod gelir'
+
+
+@router.post('/sifre-sifirla', response_model=Mesaj, summary='Şifre sıfırlama 1: kod gönder (FR-011)')
+async def sifre_sifirla(istek: SifirlamaIstegi, db: AsyncSession = Depends(oturum_al)):
+    """Hesabın var olup olmadığı SÖYLENMEZ: her durumda aynı yanıt (hesap taraması yapılamasın)."""
+    k, kanal = await _kullanici_bul(db, istek.kimlik)
+    if k is not None and k.status == 'active':
+        try:
+            await _kod_gonder(db, k, 'reset', kanal)
+            await db.commit()
+        except HTTPException:                                      # 60 sn dolmadıysa da aynı yanıt
+            pass
+    return Mesaj(mesaj=GENEL)
+
+
+@router.post('/sifre-sifirla/dogrula', response_model=SifirlamaTokenYaniti, summary='Şifre sıfırlama 2: kod → 10 dk token')
+async def sifre_sifirla_dogrula(istek: SifirlamaKodIstegi, db: AsyncSession = Depends(oturum_al)):
+    k, kanal = await _kullanici_bul(db, istek.kimlik)
+    if k is None or not await _kod_dogru(db, k, 'reset', kanal, istek.kod):
+        await db.commit()                                          # yanlış deneme sayısı kaydedilsin
+        raise HTTPException(400, 'Kod hatalı veya süresi dolmuş')
+    await db.commit()                                              # kod kullanıldı
+    return SifirlamaTokenYaniti(sifirlama_token=sifirlama_token_uret(k.id, k.password_hash))
+
+
+@router.post('/sifre-sifirla/yeni', response_model=Mesaj, summary='Şifre sıfırlama 3: yeni şifre (FR-011, FR-002)')
+async def sifre_sifirla_yeni(istek: YeniSifreIstegi, db: AsyncSession = Depends(oturum_al)):
+    import jwt as _jwt
+    try:
+        uid, iz = sifirlama_token_coz(istek.sifirlama_token)
+    except _jwt.InvalidTokenError:
+        raise HTTPException(400, 'Sıfırlama süresi doldu, baştan başla') from None
+    k = await db.get(Kullanici, uid)
+    if k is None or iz != sifre_izi(k.password_hash):              # token zaten kullanılmış
+        raise HTTPException(400, 'Sıfırlama süresi doldu, baştan başla')
+    eksik = sifre_eksikleri(istek.yeni_sifre)
+    if eksik:
+        raise HTTPException(422, {'mesaj': 'Şifre kurala uymuyor', 'eksik': eksik})
+    if sifre_dogru(istek.yeni_sifre, k.password_hash):
+        raise HTTPException(422, {'mesaj': 'Yeni şifre eskisiyle aynı olamaz'})
+    k.password_hash = sifre_hashle(istek.yeni_sifre)
+    k.failed_logins, k.locked_until = 0, None                      # kilit de açılır
+    await db.execute(update(GirisOturumu).where(GirisOturumu.user_id == k.id, GirisOturumu.revoked_at.is_(None))
+                     .values(revoked_at=simdi()))                  # açık oturumlar kapanır: eski şifre her yerde biter
+    await db.commit()
+    return Mesaj(mesaj='Şifren değişti; yeni şifrenle giriş yapabilirsin')

@@ -17,6 +17,7 @@ export type Ben = {
   risk_profili: string;
   dil: string;
   tema: string;
+  pin_anahtari: string; // FR-138: aynı hesap + aynı şifre sürümü → telefondaki PIN korunur
 };
 
 type Mesaj = { mesaj: string };
@@ -45,19 +46,29 @@ export const kimlikApi = {
     const cihaz = `${Device.osName ?? Platform.OS} · ${Device.modelName ?? 'cihaz'}`.slice(0, 80);
     const t = await api<Tokenlar>('/api/v1/auth/giris/dogrula', { yontem: 'POST', govde: { kimlik, kod, cihaz } });
     await oturum.kaydet(t);
-    await kilit.sil(); // her kodlu girişte PIN yeniden belirlenir (önceki hesabın PIN'i kalmasın)
+    // Aynı hesap ve şifre değişmemişse eski PIN korunur; başka hesap ya da şifre sıfırlandıysa yeni PIN istenir
+    const pinKorundu = await kilit.girisSonrasi((await kimlikApi.ben()).pin_anahtari);
     portfoyleriSifirla(); // önceki hesabın portföyleri bellekte kalmasın
     bekleyen.sifre = '';
-    return t;
+    return { ...t, pinKorundu };
   },
+
+  // FR-011: şifre sıfırlama — kod → 10 dk'lık token → yeni şifre
+  sifreSifirla: (kimlik: string) => POST('/api/v1/auth/sifre-sifirla', { kimlik }),
+  sifirlamaDogrula: (kimlik: string, kod: string) =>
+    api<{ sifirlama_token: string }>('/api/v1/auth/sifre-sifirla/dogrula', { yontem: 'POST', govde: { kimlik, kod } }),
+  yeniSifre: (sifirlama_token: string, yeni_sifre: string) => POST('/api/v1/auth/sifre-sifirla/yeni', { sifirlama_token, yeni_sifre }),
 
   ben: () => api<Ben>('/api/v1/auth/ben', { yetkili: true }),
 
-  async cikis() {
+  // pinSil: 5 hatalı PIN gibi güvenlik çıkışlarında true. Normal çıkışta PIN telefonda kalır; aynı hesapla tekrar
+  // girişte yeniden sorulmaz (başka hesap girerse zaten silinir).
+  async cikis(pinSil = false) {
     const y = await oturum.yenileme();
     if (y) await api('/api/v1/auth/cikis', { yontem: 'POST', govde: { yenileme_token: y } }).catch(() => undefined);
     await oturum.temizle();
-    await kilit.sil();
+    if (pinSil) await kilit.sil();
+    else kilit.kilitle();
     portfoyleriSifirla();
   },
 };

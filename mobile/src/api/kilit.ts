@@ -7,6 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 const OZET = 'portfoyai.pin_ozet';
 const TUZ = 'portfoyai.pin_tuz';
 const HATA = 'portfoyai.pin_hata';
+const SAHIP = 'portfoyai.pin_sahip'; // PIN'in ait olduğu hesap + şifre sürümü (sunucudan pin_anahtari)
 
 export const PIN_UZUNLUK = 6;
 export const PIN_DENEME = 5;
@@ -55,6 +56,21 @@ export const kilit = {
     await SecureStore.deleteItemAsync(OZET);
     await SecureStore.deleteItemAsync(TUZ);
     await SecureStore.deleteItemAsync(HATA);
+    await SecureStore.deleteItemAsync(SAHIP);
+  },
+
+  // Kodlu girişten sonra: PIN aynı hesaba ve aynı şifre sürümüne aitse korunur (ve kilit açılır, kod zaten doğrulandı).
+  // Başka hesap ya da şifre değişmişse PIN silinir, yeni PIN istenir. Dönen: PIN korundu mu.
+  async girisSonrasi(pinAnahtari: string): Promise<boolean> {
+    const ayni = (await SecureStore.getItemAsync(SAHIP)) === pinAnahtari && (await kilit.pinVarMi());
+    if (ayni) {
+      await SecureStore.setItemAsync(HATA, '0');
+      acik = true;
+      return true;
+    }
+    await kilit.sil();
+    await SecureStore.setItemAsync(SAHIP, pinAnahtari);
+    return false;
   },
 
   acikMi: () => acik,

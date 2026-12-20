@@ -3,6 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { hataMetni } from '@/api/istemci';
+import { kimlikApi } from '@/api/kimlik';
 import { AuthScreen, authStyles as a, Field, InfoBox, OtpStep, PrimaryButton, Rules, Segmented } from '@/components/auth-ui';
 import { colors, spacing } from '@/theme';
 import { digits, emailOk, passwordOk, passwordRules, phoneOk, prettyPhone } from '@/utils/auth';
@@ -22,6 +24,9 @@ export default function ResetScreen() {
   const [phone, setPhone] = useState(startPhone ? String(hedef) : '');
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
 
   const target = kind === 'email' ? email.trim() : digits(phone);
   const targetOk = kind === 'email' ? emailOk(email) : phoneOk(phone);
@@ -34,7 +39,25 @@ export default function ResetScreen() {
         title="Şifreni mi unuttun?"
         sub="Sorun değil. Sana bir kod gönderelim, yeni şifreni belirle."
         step={{ now: 1, total: 3, label: 'Kod nereye gitsin?' }}
-        footer={<PrimaryButton label="Kod gönder" onPress={() => setStep(2)} disabled={!targetOk} icon="send" />}
+        footer={
+          <PrimaryButton
+            label={busy ? 'Gönderiliyor…' : 'Kod gönder'}
+            onPress={async () => {
+              setBusy(true);
+              setHata(null);
+              try {
+                await kimlikApi.sifreSifirla(target);
+                setStep(2);
+              } catch (e) {
+                setHata(hataMetni(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            disabled={!targetOk || busy}
+            icon="send"
+          />
+        }
       >
         <Segmented<Kind>
           value={kind}
@@ -50,6 +73,7 @@ export default function ResetScreen() {
           <Field label="Kayıtlı telefonun" icon="call-outline" prefix="+90" value={prettyPhone(phone)} onChangeText={(t) => setPhone(digits(t))} placeholder="5XX XXX XX XX" keyboardType="phone-pad" />
         )}
         <InfoBox icon="information-circle-outline">Bu bilgiyle bir hesap varsa birkaç saniye içinde kod gelir.</InfoBox>
+        {hata && <InfoBox tone="error" icon="alert-circle">{hata}</InfoBox>}
       </AuthScreen>
     );
   }
@@ -57,7 +81,27 @@ export default function ResetScreen() {
   if (step === 2) {
     return (
       <AuthScreen title="Kodu gir" sub="Gönderdiğimiz 6 haneli kodu yaz." step={{ now: 2, total: 3, label: 'Doğrulama' }} onBack={back}>
-        <OtpStep kind={kind} target={target} onVerified={() => setStep(3)} />
+        <OtpStep
+          kind={kind}
+          target={target}
+          onSubmit={async (kod) => {
+            try {
+              setToken((await kimlikApi.sifirlamaDogrula(target, kod)).sifirlama_token);
+              setStep(3);
+              return null;
+            } catch (e) {
+              return hataMetni(e);
+            }
+          }}
+          onResend={async () => {
+            try {
+              await kimlikApi.sifreSifirla(target);
+              return null;
+            } catch (e) {
+              return hataMetni(e);
+            }
+          }}
+        />
       </AuthScreen>
     );
   }
@@ -69,11 +113,29 @@ export default function ResetScreen() {
         sub="Daha önce kullanmadığın bir şifre seç."
         step={{ now: 3, total: 3, label: 'Yeni şifre' }}
         onBack={back}
-        footer={<PrimaryButton label="Şifreyi değiştir" onPress={() => setStep(4)} disabled={!passwordOk(pass) || !match} icon="checkmark" />}
+        footer={
+          <PrimaryButton
+            label={busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'}
+            onPress={async () => {
+              setBusy(true);
+              setHata(null);
+              try {
+                await kimlikApi.yeniSifre(token, pass);
+                setStep(4);
+              } catch (e) {
+                setHata(hataMetni(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+            disabled={!passwordOk(pass) || !match || busy}
+            icon="checkmark"
+          />
+        }
       >
         <View style={{ gap: 8 }}>
           <Field label="Yeni şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} placeholder="Yeni şifre" secure autoComplete="new-password" />
-          <Rules rules={passwordRules(pass)} />
+          <Rules rules={passwordRules(pass)} password={pass} />
         </View>
         <Field
           label="Yeni şifre (tekrar)"
@@ -84,6 +146,7 @@ export default function ResetScreen() {
           secure
           error={pass2.length > 0 && !match ? 'Şifreler aynı değil' : null}
         />
+        {hata && <InfoBox tone="error" icon="alert-circle">{hata}</InfoBox>}
       </AuthScreen>
     );
   }
