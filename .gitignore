@@ -221,3 +221,6 @@ __marimo__/
 
 # PortföyAI: indirilen ve işlenen veriler (repoya girmez, NFR-022)
 data/
+
+# PortföyAI logları (api.jsonl, zamanlayici.jsonl)
+logs/

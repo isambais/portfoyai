@@ -1,20 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { type ComponentProps, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { type ComponentProps, useCallback, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { bildirimApi } from '@/api/bildirim';
+import { emirApi, type Pozisyonlar } from '@/api/emir';
+import { type PiyasaOzeti, piyasaApi } from '@/api/piyasa';
 import { GradientBg } from '@/components/gradient-bg';
+import { Appear, GradientButton, Pulse } from '@/components/motion';
 import { Notice } from '@/components/notice';
 import {
-  mockCrisisAlert,
-  mockDataStatus,
   mockFavorites,
   mockLessons,
-  mockCurrencies,
-  mockMacro,
-  mockPortfolio,
-  mockUnreadNotifications,
   mockUser,
 } from '@/data/mock';
 import { usePortfoyler } from '@/hooks/use-portfoyler';
@@ -29,7 +27,28 @@ const TYPE_ICONS: Record<string, IconName> = {
   'Mevduat / Fon': 'business',
   Altın: 'diamond',
   Döviz: 'cash',
+  Nakit: 'wallet',
+  Gümüş: 'diamond-outline',
+  Emtia: 'flame',
+  Kripto: 'logo-bitcoin',
+  'Yurt dışı endeks': 'globe',
+  Diğer: 'ellipsis-horizontal',
 };
+const TUR_ETIKET: Record<string, string> = {
+  stock: 'Hisse (BIST)', gold: 'Altın', silver: 'Gümüş', fx: 'Döviz', commodity: 'Emtia', crypto: 'Kripto', index: 'Yurt dışı endeks',
+};
+const TL_KUR = { kod: 'TRY', etiket: 'TL', ad: 'Türk lirası', deger: 1, gun: null };
+
+// Gerçek dağılım: yatırım türlerine göre + nakit; en fazla 4 dilim (kalanlar "Diğer")
+function dagilim(poz: Pozisyonlar | null): { label: string; pct: number }[] {
+  if (!poz || poz.toplam_deger <= 0) return [{ label: 'Nakit', pct: 100 }];
+  const t: Record<string, number> = { Nakit: poz.nakit };
+  for (const x of poz.pozisyonlar) t[TUR_ETIKET[x.tur] ?? x.tur] = (t[TUR_ETIKET[x.tur] ?? x.tur] ?? 0) + (x.deger ?? 0);
+  const l = Object.entries(t).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const ilk = l.slice(0, 3), kalan = l.slice(3).reduce((s, [, v]) => s + v, 0);
+  const son = kalan > 0 ? [...ilk, ['Diğer', kalan] as [string, number]] : ilk;
+  return son.map(([label, v]) => ({ label, pct: Math.round((v / poz.toplam_deger) * 100) }));
+}
 
 // Kısayollar: alttaki sekmelerde OLMAYAN işler
 const SHORTCUTS: { label: string; icon: IconName; href: string }[] = [
@@ -75,10 +94,21 @@ const BUBBLE_ANGLES = [-30, 10, 50];
 const PLUS_ANGLE = 90;
 
 export default function HomeScreen() {
-  const p = mockPortfolio;
 
   // ── State: ekranın hafızası ──
   const { liste, secili, sec } = usePortfoyler(); // FR-030: portföyler backend'den
+  const [okunmamis, setOkunmamis] = useState(0); // FR-101: gerçek okunmamış bildirim sayısı
+  const [piyasa, setPiyasa] = useState<PiyasaOzeti | null>(null); // kurlar, kriz, veri güncelliği
+  const [poz, setPoz] = useState<Pozisyonlar | null>(null); // gerçek toplam değer ve dağılım
+  useFocusEffect(
+    useCallback(() => {
+      bildirimApi.listele().then((l) => setOkunmamis(l.okunmamis), () => setOkunmamis(0));
+      piyasaApi.ozet().then(setPiyasa, () => setPiyasa(null));
+      if (secili) emirApi.pozisyonlar(secili.id).then(setPoz, () => setPoz(null));
+      else setPoz(null);
+    }, [secili?.id]),
+  );
+  const kurlar = piyasa?.kurlar ?? [TL_KUR];
   const [sheetOpen, setSheetOpen] = useState(false); // portföy seçici açık mı
   const [hidden, setHidden] = useState(false); // bakiyeyi gizle
   const [currency, setCurrency] = useState('TRY'); // seçili para birimi (FR-041)
@@ -86,12 +116,12 @@ export default function HomeScreen() {
   const [menuPage, setMenuPage] = useState<'main' | 'currency'>('main'); // menünün hangi sayfası
 
   // Al/sat gelene kadar portföy değeri = nakit, günlük değişim = 0 (sahte rakam gösterilmez)
-  const pf = { name: secili?.ad ?? 'Portföy yok', type: secili?.tur === 'gerçek' ? 'Gerçek' : 'Sanal', totalValue: secili?.nakit ?? 0, dailyChange: 0 };
+  const pf = { name: secili?.ad ?? 'Portföy yok', type: secili?.tur === 'gerçek' ? 'Gerçek' : 'Sanal', totalValue: poz?.toplam_deger ?? secili?.nakit ?? 0, dailyChange: 0 };
   const isUp = pf.dailyChange >= 0;
-  const cur = mockCurrencies.find((c) => c.code === currency)!;
+  const cur = kurlar.find((c) => c.kod === currency) ?? TL_KUR;
 
   // Seçili para birimine çevir. Reel TL: TL ÷ enflasyon katsayısı, yine ₺ ile yazılır.
-  const shown = splitMoney(pf.totalValue / cur.rate, cur.code === 'REEL' ? 'TRY' : cur.code);
+  const shown = splitMoney(pf.totalValue / cur.deger, cur.kod === 'REEL' ? 'TRY' : cur.kod);
   const total = hidden ? { main: '•••••', cents: '' } : shown;
 
   const openMenu = () => {
@@ -100,9 +130,10 @@ export default function HomeScreen() {
   };
 
   // Hangi yatırım türü öne çıkmış (koyu hap)? Diğerleri baloncuk.
-  const [selected, setSelected] = useState(p.allocation[0].label);
-  const sel = p.allocation.find((a) => a.label === selected)!;
-  const others = p.allocation.filter((a) => a.label !== selected);
+  const allocation = dagilim(poz);
+  const [selected, setSelected] = useState('Nakit');
+  const sel = allocation.find((a) => a.label === selected) ?? allocation[0];
+  const others = allocation.filter((a) => a.label !== sel.label);
 
   const today = new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }).toUpperCase();
 
@@ -119,9 +150,9 @@ export default function HomeScreen() {
               <Pressable style={styles.circleBtn} onPress={() => router.navigate('/portfoy')}>
                 <Ionicons name="time-outline" size={20} color={colors.text.primary} />
               </Pressable>
-              <Pressable style={styles.circleBtn}>
+              <Pressable style={styles.circleBtn} onPress={() => router.push('/bildirimler')} accessibilityLabel="Bildirimler">
                 <Ionicons name="notifications-outline" size={20} color={colors.text.primary} />
-                {mockUnreadNotifications > 0 && <View style={styles.redDot} />}
+                {okunmamis > 0 && <View style={styles.redDot} />}
               </Pressable>
               <Pressable style={[styles.circleBtn, styles.avatar]} onPress={() => router.navigate('/profil')}>
                 <Text style={styles.avatarText}>{mockUser.firstName[0]}</Text>
@@ -130,11 +161,11 @@ export default function HomeScreen() {
           </View>
 
           {/* FR-115: kriz varsa başlığın altında küçük kırmızı hap */}
-          {mockCrisisAlert.active && (
-            <Pressable style={styles.crisis} onPress={() => {}}>
+          {piyasa?.kriz && (
+            <Pressable style={styles.crisis} onPress={() => router.navigate('/piyasa')}>
               <Ionicons name="alert-circle" size={16} color={colors.negative.text} />
               <Text style={styles.crisisText} numberOfLines={1}>
-                {mockCrisisAlert.message}
+                {piyasa.kriz}
               </Text>
             </Pressable>
           )}
@@ -198,7 +229,7 @@ export default function HomeScreen() {
               ) : (
                 <Pressable onPress={() => setCurrency('TRY')} hitSlop={6}>
                   <Text style={styles.valueLabel}>
-                    {currency === 'REEL' ? `${mockMacro.cpiBase} fiyatlarıyla` : `1 ${cur.code} = ${formatTL(cur.rate)}`}
+                    {currency === 'REEL' ? `${piyasa?.reel_baz ?? ''} fiyatlarıyla` : `1 ${cur.kod} = ${formatTL(cur.deger)}`}
                     {'  ·  '}
                     <Text style={styles.backToTL}>TL'ye dön</Text>
                   </Text>
@@ -208,12 +239,19 @@ export default function HomeScreen() {
           </View>
 
           {/* ── 4) HAP BUTON (FR-033: önce detay/onay) ─── */}
-          <Pressable
-            style={styles.cta}
-            onPress={() => secili && router.push({ pathname: '/oneri/[id]', params: { id: secili.id } })}
-          >
-            <Text style={styles.ctaText}>ÖNERİYİ İNCELE</Text>
-          </Pressable>
+          {/* Renk geçişli, ışık süzülen, gölgesi nefes alan buton; sağ üstte "yeni öneri" noktası atar */}
+          <Appear index={3} style={{ alignSelf: 'flex-start' }}>
+            <GradientButton
+              label="ÖNERİYİ İNCELE"
+              breathe
+              style={{ minWidth: 220 }}
+              icon={<Ionicons name="sparkles" size={18} color="#FFFFFF" />}
+              onPress={() => secili && router.push({ pathname: '/oneri/[id]', params: { id: secili.id } })}
+            />
+            <View style={{ position: 'absolute', top: 6, right: 14 }} pointerEvents="none">
+              <Pulse color="#FDE68A" />
+            </View>
+          </Appear>
 
           {/* ── 5) YANA KAYAN KARTLAR (FR-048 favoriler) ── */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cards}>
@@ -253,7 +291,7 @@ export default function HomeScreen() {
           </Pressable>
 
           {/* Diğer uyarılar (FR-092, FR-017): sadece gerekirse */}
-          {mockDataStatus.isStale && <Notice variant="warning" message="Veriler güncel değil." />}
+          {piyasa?.veri_eski && <Notice variant="warning" message="Veriler güncel değil: son fiyat günü eski. Günlük güncellemeyi çalıştır." />}
 
           {/* ── 6) KISAYOLLAR ───────────────────────────── */}
           <View style={styles.grid}>
@@ -276,7 +314,8 @@ export default function HomeScreen() {
           {/* ── 7) ALT BİLGİ: FR-091, FR-094, NFR-058 ──── */}
           <Text style={styles.footer}>
             Gün sonu fiyatlarıdır, anlık değildir.{'\n'}
-            Son güncelleme: {mockDataStatus.updatedAt} · Kaynak: {mockDataStatus.source}
+            Son güncelleme: {piyasa?.son_guncelleme ? new Date(piyasa.son_guncelleme).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
+            {piyasa?.son_fiyat_gunu ? ` · son fiyat günü ${new Date(piyasa.son_fiyat_gunu).toLocaleDateString('tr-TR')}` : ''} · Kaynak: Yahoo Finance, TCMB EVDS
             {'\n'}Bu uygulama bir simülatördür; yatırım tavsiyesi değildir.
           </Text>
         </ScrollView>
@@ -306,7 +345,7 @@ export default function HomeScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.sheetName}>{m.label}</Text>
-                    <Text style={styles.valueLabel}>{m.key === 'currency' ? `Şu an: ${cur.name}` : m.hint}</Text>
+                    <Text style={styles.valueLabel}>{m.key === 'currency' ? `Şu an: ${cur.ad}` : m.hint}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.text.secondary} />
                 </Pressable>
@@ -318,18 +357,18 @@ export default function HomeScreen() {
                 <Ionicons name="arrow-back" size={20} color={colors.text.primary} />
                 <Text style={styles.sheetTitle}>Para birimi</Text>
               </Pressable>
-              {mockCurrencies.map((c) => (
+              {kurlar.map((c) => (
                 <Pressable
-                  key={c.code}
+                  key={c.kod}
                   style={styles.sheetRow}
                   onPress={() => {
-                    setCurrency(c.code);
+                    setCurrency(c.kod);
                     setMenuOpen(false);
                   }}
                 >
-                  <Text style={[styles.sheetName, { width: 64 }]}>{c.label}</Text>
-                  <Text style={[styles.valueLabel, { flex: 1 }]}>{c.name}</Text>
-                  {currency === c.code && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
+                  <Text style={[styles.sheetName, { width: 64 }]}>{c.etiket}</Text>
+                  <Text style={[styles.valueLabel, { flex: 1 }]}>{c.ad}</Text>
+                  {currency === c.kod && <Ionicons name="checkmark-circle" size={22} color={colors.accent.default} />}
                 </Pressable>
               ))}
             </>

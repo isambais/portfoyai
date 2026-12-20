@@ -52,6 +52,8 @@ async def uygula(db, bugun_: date | None = None) -> int:
                                  created_at=datetime.combine(d, time(9, 0), ISTANBUL)))
             p.cash += p.auto_topup_amount
             n += 1
+            from app.bildirim.olustur import ekle, tl
+            await ekle(db, p.id, 'system', 'Otomatik para eklendi', f'{tl(p.auto_topup_amount)} sanal bakiyene eklendi ({d:%d.%m.%Y}).', '/portfoy')
     await db.commit()
     return n
 

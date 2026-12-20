@@ -286,6 +286,18 @@ async def _ana():
         await oneri_uret()
     except Exception as e:                                 # noqa: BLE001
         print(f'  ! öneri üretimi hata verdi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
+    print('· Bildirimler…', flush=True)
+    from app.bildirim.gonder import _ana as bildirim_gonder
+    try:
+        await bildirim_gonder()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! bildirimler gönderilemedi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
+    print('· Canlı model izleme…', flush=True)
+    try:
+        from app.izleme.model import _ana as izleme
+        await izleme()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! canlı izleme hesaplanamadı: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Günlük portföy değerleri…', flush=True)
     # Emirler uygulandı → portföylerin günlük değerleri (grafik ve risk kartları için)
     from app.portfoy.anlik import _ana as anliklari_yaz

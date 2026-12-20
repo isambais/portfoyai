@@ -118,7 +118,7 @@ export default function SignupScreen() {
         />
         <View style={{ gap: 8 }}>
           <Field label="Şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} onBlur={() => t('pass')} placeholder="Bir şifre belirle" secure autoComplete="new-password" error={touched.pass ? errs.pass : null} />
-          <Rules rules={passwordRules(pass)} />
+          <Rules rules={passwordRules(pass)} password={pass} />
         </View>
 
         {dupe && (

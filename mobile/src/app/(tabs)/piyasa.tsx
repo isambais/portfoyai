@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useId, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { type Gosterge, piyasaApi } from '@/api/piyasa';
 import { GradientBg } from '@/components/gradient-bg';
 import { Sparkline } from '@/components/sparkline';
-import { mockAssetInfo, mockCalendar, mockDataSources, mockMacroIndicators, mockMarket, mockNews, type MarketGroup } from '@/data/mock';
+import { mockAssetInfo, mockCalendar, mockDataSources, mockMarket, mockNews, type MarketGroup } from '@/data/mock';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const FILTERS: ('Favoriler' | 'Tümü' | MarketGroup)[] = ['Favoriler', 'Tümü', 'Hisse', 'Emtia', 'Döviz'];
@@ -38,6 +39,12 @@ export default function MarketScreen() {
   const [favs, setFavs] = useState<Set<string>>(new Set(favStore));
   const [openNews, setOpenNews] = useState<string | null>(null);
   const [hero, setHero] = useState({ w: 0, h: 0 });
+  const [makro, setMakro] = useState<Gosterge[] | null>(null); // gerçek makro göstergeler (TÜİK, TCMB)
+  useFocusEffect(
+    useCallback(() => {
+      piyasaApi.ozet().then((o) => setMakro(o.makro), () => setMakro(null));
+    }, []),
+  );
   const gid = 'pm' + useId().replace(/:/g, '');
 
   const toggleFav = (k: string) => {
@@ -238,16 +245,22 @@ export default function MarketScreen() {
 
           {/* ── MAKRO GÖSTERGELER ───────────────────── */}
           <View style={styles.macroRow}>
-            {mockMacroIndicators.map((m) => (
-              <View key={m.label} style={styles.macroTile}>
+            {(makro ?? []).map((m) => (
+              <View key={m.ad} style={styles.macroTile}>
                 <Ionicons
-                  name={m.trend === 'up' ? 'trending-up' : m.trend === 'down' ? 'trending-down' : 'remove'}
+                  name={m.yon === 'up' ? 'trending-up' : m.yon === 'down' ? 'trending-down' : 'remove'}
                   size={16}
                   color={colors.accent.default}
                 />
-                <Text style={styles.macroVal}>{m.value}</Text>
-                <Text style={styles.macroLabel}>{m.label}</Text>
-                <Text style={styles.small}>{m.note}</Text>
+                <Text style={styles.macroVal}>
+                  {m.deger == null
+                    ? '—'
+                    : m.birim === '₺'
+                      ? `₺${m.deger.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`
+                      : `%${m.deger.toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`}
+                </Text>
+                <Text style={styles.macroLabel}>{m.ad}</Text>
+                <Text style={styles.small}>{m.not_}</Text>
               </View>
             ))}
           </View>

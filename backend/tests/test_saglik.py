@@ -38,3 +38,12 @@ def test_swagger_health_iceriyor():
 def test_olmayan_yol_404():
     with TestClient(app) as istemci:
         assert istemci.get('/boyle-bir-yol-yok').status_code == 404
+
+
+def test_istek_kimligi_basligi():                            # NFR-007
+    from fastapi.testclient import TestClient
+    from app.main import app
+    with TestClient(app) as c:
+        r = c.get('/api/v1/varliklar', headers={'X-Request-ID': 'deneme-123'})
+        assert r.headers['X-Request-ID'] == 'deneme-123'
+        assert len(c.get('/api/v1/varliklar').headers['X-Request-ID']) == 16

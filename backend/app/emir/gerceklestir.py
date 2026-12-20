@@ -78,6 +78,19 @@ async def _uygula(db: AsyncSession, e: Emir, gun: date, fiyat: Decimal) -> str:
     return ''
 
 
+async def _bildir(db: AsyncSession, e: Emir, gun: date, neden: str) -> None:
+    from app.bildirim.olustur import ekle, tl
+    from app.modeller import Varlik
+    s = (await db.get(Varlik, e.asset_id)).symbol
+    yon = 'Al' if e.side == 'buy' else 'Sat'
+    ne = tl(e.amount_try) if e.amount_try is not None else f'{e.quantity.normalize():f} birim'
+    if neden:
+        await ekle(db, e.portfolio_id, 'system', f'Emrin reddedildi: {yon} {s}', f'{ne} · {neden}. Nakit ya da miktar serbest bırakıldı.', '/islemler')
+    else:
+        await ekle(db, e.portfolio_id, 'system', f'Emrin gerçekleşti: {yon} {s}',
+                   f'{ne} · {gun:%d.%m.%Y} kapanış fiyatıyla.', '/islemler')
+
+
 async def bekleyenleri_gerceklestir(db: AsyncSession) -> dict:
     """Fiyatı gelmiş bütün bekleyen emirleri, gerçekleşme günü ve verilme sırasına göre uygular."""
     bekleyen = list(await db.scalars(select(Emir).where(Emir.status == 'pending').order_by(Emir.created_at)))
@@ -100,6 +113,7 @@ async def bekleyenleri_gerceklestir(db: AsyncSession) -> dict:
             sayac['reddedilen'] += 1
         else:
             sayac['gerceklesen'] += 1
+        await _bildir(db, e, gun, neden)
         await db.commit()
     return sayac
 

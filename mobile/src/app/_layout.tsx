@@ -36,6 +36,7 @@ export default function RootLayout() {
       <Stack.Screen name="pin" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="portfoy-yeni" />
       <Stack.Screen name="portfoy-varliklar" />
+      <Stack.Screen name="bildirimler" />
       <Stack.Screen name="al-sat" />
       {/* Öneri detayı kendi üst satırını çiziyor (yuvarlak geri butonu) */}
       <Stack.Screen name="oneri/[id]" />

@@ -94,6 +94,9 @@ async def uygula_bir(db, rid, onay_gunu: date) -> str:
                  new_weights=yeni_w, total_cost_try=maliyet, value_before_try=V.quantize(hesap.KURUS))
     db.add(u)
     await db.flush()
+    from app.bildirim.olustur import ekle, tl
+    await ekle(db, p.id, 'rec_change', 'Onayladığın öneri uygulandı',
+               f'{len(satirlar)} işlem · {gun:%d.%m.%Y} kapanış fiyatıyla · masraf {tl(maliyet)}.', '/islemler')
     for a, yon, s in satirlar:
         db.add(Islem(rebalance_id=u.id, asset_id=a, side=yon, quantity=s.miktar, price_try=s.fiyat,
                      commission_try=s.komisyon, slippage_try=s.kayma, tax_try=SIFIR))

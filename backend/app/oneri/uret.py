@@ -8,6 +8,7 @@ Maks-Sharpe (varsayılan, yayında): backtest'teki gibi AYDA BİR öneri — o a
 maliyet olmasın; RL ajanı da aynı bantla eğitildi). Yeni öneri gelince bekleyen eski öneri 'expired' olur.
 """
 import asyncio
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -45,9 +46,10 @@ async def son_bist_gunu(db) -> date | None:
 
 
 async def fiyat_gecmisi(db, ids: list[int], gun: date) -> pd.DataFrame:
+    """Şüpheli ('suspect': limit dışı sıçrama) satırlar modele girmez; o gün önceki fiyatla doldurulur."""
     rows = await db.execute(text(
-        'SELECT asset_id, trade_date, close_try FROM prices_daily WHERE is_current AND asset_id = ANY(:ids) '
-        'AND trade_date BETWEEN :b AND :g'), {'ids': ids, 'b': gun - timedelta(days=GERI_GUN), 'g': gun})
+        "SELECT asset_id, trade_date, close_try FROM prices_daily WHERE is_current AND quality <> 'suspect' "
+        'AND asset_id = ANY(:ids) AND trade_date BETWEEN :b AND :g'), {'ids': ids, 'b': gun - timedelta(days=GERI_GUN), 'g': gun})
     df = pd.DataFrame(rows.all(), columns=['a', 'd', 'p'])
     if df.empty:
         return pd.DataFrame()
@@ -94,7 +96,8 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         print(f'  · {p.name}: evrende {len(evren)} varlık, fiyatı olan {px.shape[1]} → öneri için en az '
               f'{EN_AZ_VARLIK} gerekir ({", ".join(sorted(sembol.values()))})', flush=True)
         return 'yetersiz_evren'                            # %40 sınırıyla %100'e ulaşılamaz
-    w = markowitz.maks_sharpe(px)
+    ayr = markowitz.maks_sharpe_ayrinti(px)
+    w = ayr['w']
     w = w[w > 1e-6]
     if len(w) < EN_AZ_VARLIK or abs(float(w.sum()) - 1) > 1e-3:
         print(f'  · {p.name}: model yalnız {len(w)} varlığa ağırlık verdi (toplam {float(w.sum()):.3f})', flush=True)
@@ -116,13 +119,33 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         "agent_contrib, expected_cost_try) VALUES (:p, :d, :m, :r, 'medium', :e, CAST(:c AS jsonb), :k) RETURNING id"),
         dict(p=p.id, d=gun, m=ids[kod], r=risk if risk in ('temkinli', 'dengeli', 'cesur') else 'dengeli',
              e=aciklama(agirlik_s, max(0.0, 1 - float(w.sum()))),
-             c=f'{{"model": "{kod}", "fark": {round(fark, 4)}}}',
+             c=json.dumps(dict(model=kod, fark=round(fark, 4), aciklama=markowitz.aciklama_verisi(ayr, sembol))),
              k=Decimal(str(round(fark * V * float(hesap.ORAN), 2)))))
     for a in hepsi:
         await db.execute(text(
             'INSERT INTO recommendation_weights (recommendation_id, asset_id, prev_weight, weight) VALUES (:r, :a, :p, :w)'),
             dict(r=rid, a=a, p=min(100.0, round(w0.get(a, 0) * 100, 2)), w=yuzde.get(a, 0.0)))
+    from app.bildirim.olustur import ekle
+    await ekle(db, p.id, 'rec_change', f'Yeni öneri: {p.name}',
+               f'Model portföyünün %{round(fark * 50)}\'ini yeniden dağıtmayı öneriyor. İncele, onayla ya da reddet.', f'/oneri/{p.id}')
     return 'uretildi'
+
+
+async def aciklamalari_tamamla(db) -> int:
+    """Açıklama verisi eklenmeden (İP7 öncesi) üretilmiş önerilere, öneri günündeki fiyatlarla ayrıntı ekler."""
+    rows = (await db.execute(text(
+        "SELECT r.id, r.portfolio_id, r.rec_date FROM recommendations r WHERE NOT (r.agent_contrib ? 'aciklama')"))).all()
+    for rid, pid, gun in rows:
+        evren = (await db.execute(select(Varlik.id, Varlik.symbol).join(PortfoyEvreni, PortfoyEvreni.asset_id == Varlik.id)
+                                  .where(PortfoyEvreni.portfolio_id == pid))).all()
+        px = await fiyat_gecmisi(db, [a for a, _ in evren], gun)
+        if px.empty:
+            continue
+        d = markowitz.aciklama_verisi(markowitz.maks_sharpe_ayrinti(px.dropna(axis=1, how='all')), dict(evren))
+        await db.execute(text("UPDATE recommendations SET agent_contrib = agent_contrib || jsonb_build_object('aciklama', "
+                              "CAST(:d AS jsonb)) WHERE id = :r"), {'d': json.dumps(d), 'r': rid})
+    await db.commit()
+    return len(rows)
 
 
 async def hepsini_uret(db) -> dict:
@@ -130,6 +153,7 @@ async def hepsini_uret(db) -> dict:
     if gun is None:
         return {'uretildi': 0}
     ids = await modeller.kaydet(db)
+    await aciklamalari_tamamla(db)
     sayac: dict[str, int] = {}
     await db.commit()
     pids = list(await db.scalars(select(Portfoy.id).where(Portfoy.deleted_at.is_(None), Portfoy.kind == 'virtual')))

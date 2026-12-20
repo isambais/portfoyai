@@ -56,6 +56,7 @@ class Oneri(BaseModel):
     nakit_oneri: float
     karar: datetime | None
     gerceklesme_gunu: date | None
+    ayrinti: dict | None = None    # açıklama verisi: varlık getiri/oynaklık/risk katkısı, korelasyonlar (FR-043, FR-057)
 
 
 class RetIstegi(BaseModel):
@@ -77,6 +78,7 @@ def _model_bilgisi(kod: str) -> ModelBilgisi:
 async def _oneri(db, rid) -> Oneri:
     r = (await db.execute(text(
         'SELECT r.id, r.rec_date, r.status, r.explanation, r.expected_cost_try, r.decided_at, m.config->>\'kod\' AS kod, '
+        "r.agent_contrib->'aciklama' AS ayrinti, "
         '(SELECT executed_on FROM rebalances b WHERE b.recommendation_id = r.id LIMIT 1) AS gun '
         'FROM recommendations r JOIN model_versions m ON m.id = r.model_version_id WHERE r.id = :r'), {'r': rid})).first()
     w = (await db.execute(text(
@@ -86,7 +88,8 @@ async def _oneri(db, rid) -> Oneri:
     return Oneri(id=r.id, tarih=r.rec_date, durum=DURUM[r.status], model=_model_bilgisi(r.kod or 'maks_sharpe'),
                  aciklama=r.explanation, tahmini_maliyet=r.expected_cost_try, agirliklar=ag,
                  nakit_onceki=round(max(0.0, 100 - sum(x.onceki for x in ag)), 2),
-                 nakit_oneri=round(max(0.0, 100 - sum(x.oneri for x in ag)), 2), karar=r.decided_at, gerceklesme_gunu=r.gun)
+                 nakit_oneri=round(max(0.0, 100 - sum(x.oneri for x in ag)), 2), karar=r.decided_at, gerceklesme_gunu=r.gun,
+                 ayrinti=r.ayrinti)
 
 
 async def _kendi_onerisi(db, p, rid):

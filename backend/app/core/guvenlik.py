@@ -127,6 +127,34 @@ def erisim_token_uret(kullanici_id: uuid.UUID, rol: str, sure: timedelta = ERISI
                       _anahtar('jwt_anahtari'), algorithm='HS256')
 
 
+SIFIRLAMA_SURESI = timedelta(minutes=10)
+
+
+def _sifre_izi(password_hash: str) -> str:
+    """Şifre özetinin kısa izi: şifre değişince eski sıfırlama token'ı kendiliğinden geçersizleşir (tek kullanım)."""
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def sifirlama_token_uret(kullanici_id: uuid.UUID, password_hash: str) -> str:
+    """FR-011: kod doğrulanınca verilen, yalnız yeni şifre belirlemeye yarayan 10 dk'lık token."""
+    t = simdi()
+    return jwt.encode({'sub': str(kullanici_id), 'tur': 'sifirlama', 'iz': _sifre_izi(password_hash),
+                       'iat': t, 'exp': t + SIFIRLAMA_SURESI}, _anahtar('jwt_anahtari'), algorithm='HS256')
+
+
+def sifirlama_token_coz(token: str) -> tuple[uuid.UUID, str | None]:
+    """(kullanıcı kimliği, şifre izi). Süresi dolmuş ya da bozuksa jwt.InvalidTokenError. İz, çağıran tarafından
+    güncel şifre izi ile karşılaştırılır: uyuşmuyorsa token zaten kullanılmıştır."""
+    veri = jwt.decode(token, _anahtar('jwt_anahtari'), algorithms=['HS256'], options={'require': ['exp', 'sub']})
+    if veri.get('tur') != 'sifirlama':
+        raise jwt.InvalidTokenError('sıfırlama token\'ı değil')
+    return uuid.UUID(veri['sub']), veri.get('iz')
+
+
+def sifre_izi(password_hash: str) -> str:
+    return _sifre_izi(password_hash)
+
+
 def erisim_token_coz(token: str) -> dict:
     """Süresi dolmuşsa jwt.ExpiredSignatureError, bozuksa jwt.InvalidTokenError fırlatır."""
     veri = jwt.decode(token, _anahtar('jwt_anahtari'), algorithms=['HS256'],

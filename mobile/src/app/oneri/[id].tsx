@@ -12,6 +12,17 @@ import { RejectSheet } from '@/components/reject-sheet';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatTL, splitMoney } from '@/utils/format';
 
+// FR-043 + NFR-053: korelasyon sayısı → sade cümle
+const korelasyonCumlesi = (v: number) =>
+  v >= 0.5
+    ? 'Son bir yılda çoğu zaman benzer yönde hareket etmiş.'
+    : v >= 0.2
+      ? 'Zaman zaman benzer yönde hareket etmiş.'
+      : v > -0.2
+        ? 'Birbirinden büyük ölçüde bağımsız hareket etmiş.'
+        : 'Çoğu zaman ters yönde hareket etmiş.';
+const pct = (v: number) => `%${(v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+
 // Öneri detayı (UC-20, FR-053 – FR-057, FR-130). Rota parametresi: PORTFÖY id — her portföyün tek güncel önerisi var.
 const MAX_WEIGHT = 40; // FR-053
 const ESIK = 0.05; // bu kadar puandan az değişen "değişmeyen" sayılır
@@ -205,6 +216,61 @@ export default function RecommendationDetailScreen() {
                 </View>
               )}
 
+              {/* ── NEDEN BU DAĞILIM? (FR-057, gerçek veri) ── */}
+              {r.ayrinti?.varliklar && r.ayrinti.portfoy && (
+                <View style={styles.glass}>
+                  <Text style={styles.cardHeading}>Neden bu dağılım?</Text>
+                  <Text style={styles.caption}>
+                    Son 1 yılın verisiyle: her yatırımın yıllık getirisi ve dalgalanması. Çubuk, portföyün toplam riskinin ne kadarının o
+                    yatırımdan geldiğini gösterir. Model, aldığın risk başına getiriyi en yüksek yapan karışımı seçer.
+                  </Text>
+                  {r.ayrinti.varliklar.map((v) => (
+                    <View key={v.varlik} style={{ gap: 4 }}>
+                      <View style={styles.row}>
+                        <Text style={[styles.bodyMedium, { flex: 1 }]}>
+                          {v.varlik} · {pct(v.agirlik)}
+                        </Text>
+                        <Text style={[styles.caption, { color: v.getiri >= 0 ? colors.positive.text : colors.negative.text }]}>
+                          getiri {v.getiri >= 0 ? '+' : ''}
+                          {pct(v.getiri)}
+                        </Text>
+                        <Text style={styles.caption}>dalga {pct(v.oynaklik)}</Text>
+                      </View>
+                      <View style={styles.bar}>
+                        <View style={[styles.barFill, { width: `${Math.min(100, Math.max(2, v.risk_katkisi * 100))}%` }]} />
+                      </View>
+                      <Text style={styles.caption}>riskin {pct(v.risk_katkisi)}'i</Text>
+                    </View>
+                  ))}
+                  <View style={styles.row}>
+                    <View style={styles.outlinePill}>
+                      <Text style={styles.outlinePillText}>Portföy: yıllık getiri {pct(r.ayrinti.portfoy.getiri)}</Text>
+                    </View>
+                    <View style={styles.outlinePill}>
+                      <Text style={styles.outlinePillText}>dalgalanma {pct(r.ayrinti.portfoy.oynaklik)}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.caption}>Bunlar geçmiş 1 yılın ortalamalarıdır, gelecek için tahmin değildir.</Text>
+                </View>
+              )}
+              {r.ayrinti?.korelasyon && r.ayrinti.korelasyon.length > 0 && (
+                <View style={styles.glass}>
+                  <Text style={styles.cardHeading}>Yatırımların birbirini nasıl etkiliyor?</Text>
+                  <Text style={styles.caption}>Farklı yönde hareket eden yatırımlara sahip olmak riskini dağıtır.</Text>
+                  {r.ayrinti.korelasyon.map((c) => (
+                    <View key={c.a + c.b} style={styles.pair}>
+                      <Text style={styles.bodyMedium}>
+                        {c.a} · {c.b}
+                      </Text>
+                      <Text style={styles.body}>{korelasyonCumlesi(c.r)}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+              {r.ayrinti && r.ayrinti.yontem !== 'optimizasyon' && (
+                <Notice variant="info" message="Yeterli geçmiş veri olmadığı için ağırlıklar eşit dağıtıldı." />
+              )}
+
               {/* ── DETAYLAR ─────────────────────────────── */}
               <Pressable style={styles.ghostPill} onPress={() => setShowDetails(!showDetails)}>
                 <Text style={styles.ghostPillText}>DETAYLARI İNCELE</Text>
@@ -321,6 +387,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   chip: { backgroundColor: colors.background.card, borderRadius: radius.full, paddingHorizontal: spacing.sm + 2, paddingVertical: 4 },
   chipText: { ...typography.caption, color: colors.text.primary },
+  bar: { height: 8, borderRadius: radius.full, backgroundColor: 'rgba(30,41,59,0.08)', overflow: 'hidden' },
+  barFill: { height: 8, borderRadius: radius.full, backgroundColor: colors.accent.default },
+  pair: { backgroundColor: colors.background.card, borderRadius: radius.md, padding: spacing.md, gap: 2 },
   modelRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md },
   modelRowOn: { backgroundColor: colors.background.card },
   banner: { borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs },

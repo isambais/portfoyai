@@ -1,0 +1,8 @@
+# İmaja yalnız backend/, config/, docs/database/ girer
+**
+!backend/
+!config/
+!docs/database/
+backend/**/__pycache__
+backend/.env
+backend/.pytest_cache

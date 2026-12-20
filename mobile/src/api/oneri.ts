@@ -25,6 +25,14 @@ export type Oneri = {
   nakit_oneri: number;
   karar: string | null;
   gerceklesme_gunu: string | null;
+  ayrinti: OneriAyrinti | null;
+};
+// Açıklama verisi (FR-043, FR-057): yıllık beklenen getiri ve oynaklık geçmiş 1 yıldan; risk katkısı toplamı 1
+export type OneriAyrinti = {
+  yontem: 'optimizasyon' | 'esit_az_varlik' | 'esit_yakinsamadi';
+  varliklar?: { varlik: string; agirlik: number; getiri: number; oynaklik: number; risk_katkisi: number }[];
+  korelasyon?: { a: string; b: string; r: number }[];
+  portfoy?: { getiri: number; oynaklik: number };
 };
 export type RetNedeni = 'risky' | 'cost' | 'disagree' | 'other';
 

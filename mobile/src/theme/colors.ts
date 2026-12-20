@@ -15,3 +15,14 @@ export const colors = {
   // Grafikler için kategori renkleri. Sıra sabit, durum renkleri (yeşil/kırmızı) bilerek yok.
   chart: ['#4F46E5', '#EB6834', '#1BAF7A', '#EDA100'],
 } as const;
+
+// ── Canlı tema: her bölümün kendi rengi (renk geçişli butonlar, seçili sekme, simge zeminleri) ──
+// a → a2: butonlardaki renk geçişi. light: simge zemini. Yazı rengi geçişin üstünde hep beyaz.
+export const sections = {
+  home:   { a: '#4F46E5', a2: '#7C3AED', light: '#EEF2FF' }, // Ana Sayfa, Portföy, Giriş, Profil
+  ai:     { a: '#7C3AED', a2: '#C026D3', light: '#F5F3FF' }, // AI
+  sim:    { a: '#C2410C', a2: '#E11D48', light: '#FFF1E8' }, // Simülatör
+  market: { a: '#047857', a2: '#0E7490', light: '#E7F8F1' }, // Piyasa
+  danger: { a: '#B91C1C', a2: '#E11D48', light: '#FEE2E2' }, // Reddet, sil
+} as const;
+export type SectionKey = keyof typeof sections;
