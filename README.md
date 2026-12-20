@@ -13,16 +13,18 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 | İP1 | 1 | Use case, mimari, akış ve AI pipeline diyagramları, isterler | ✅ |
 | İP2 | 2 | Prototip (Expo, 35 ekran), ER diyagramı, veritabanı şeması, teknoloji yığını | ✅ |
 | İP3 | 3 | Veri hattı, EDA, test ayrımı, temel modeller | ✅ [rapor](docs/raporlar/ip3_raporu.md) |
-| İP4 | 4 | Backend (PostgreSQL, JWT, Swagger), CI, öz-denetimli ön-eğitim | ⏳ |
-| İP5–10 | 5–10 | Simülasyon ve RL deneyleri, haber/makro, MVP, canlıya alma, test, teslim | — |
+| İP4 | 4 | Backend (PostgreSQL, JWT, Swagger), CI, öz-denetimli ön-eğitim | ✅ |
+| İP5 | 5 | Arayüz ve CRUD, piyasa simülasyonu, Transformer-KAN ile PPO/SAC/TD3 | ✅ [rapor](docs/raporlar/ip5_6_raporu.md) |
+| İP6 | 6 | Servise bağlama (Maks-Sharpe öneri akışı), makro modülü, test değerlendirmesi, ablation ve hata analizi; haber modülü ek deneye | ✅ [rapor](docs/raporlar/ip5_6_raporu.md) |
+| İP7–10 | 7–10 | MVP ve açıklama, canlıya alma, test, teslim | — |
 
 ## Nicel hedefler
 
 | # | Hedef | Not |
 |---|---|---|
-| 1 | 2023–2025 test döneminde **USD bazında Sharpe oranı 1/N'den yüksek** ve USD bazında maksimum düşüş XU100'den en az %25 daha düşük (5 seed ortalaması) | 3. haftada revize edildi; öneri formundaki “reel TL Sharpe ≥ 1,0” eşiğini yüksek enflasyonda en basit stratejiler bile aşıyor ([İP3 raporu §9](docs/raporlar/ip3_raporu.md#9-nicel-hedeflerin-gözden-geçirilmesi)) |
-| 2 | Ön-eğitimli Transformer-KAN ajanının ön-eğitimsiz temel ajana göre Sharpe oranında en az %15 iyileşme (bootstrap, p < 0,05) | |
-| 3 | ONNX modeliyle CPU'da öneri p95 < 50 ms; 100 eşzamanlı kullanıcıda API p95 < 300 ms | |
+| 1 | 2023–2025 test döneminde **USD bazında Sharpe oranı 1/N'den yüksek** ve USD bazında maksimum düşüş XU100'den en az %25 daha düşük (5 seed ortalaması) | **Test: ❌** SAC-TKAN USD Sharpe −0,130 (1/N 0,174), düşüş −27,4% (sınır −24,0%). 3. haftada revize edildi; öneri formundaki “reel TL Sharpe ≥ 1,0” eşiğini yüksek enflasyonda en basit stratejiler bile aşıyor ([İP3 raporu §9](docs/raporlar/ip3_raporu.md#9-nicel-hedeflerin-gözden-geçirilmesi)) |
+| 2 | Ön-eğitimli Transformer-KAN ajanının ön-eğitimsiz temel ajana göre Sharpe oranında en az %15 iyileşme (bootstrap, p < 0,05) | **Test: ❌** +%54, p = 0,089 |
+| 3 | ONNX modeliyle CPU'da öneri p95 < 50 ms; 100 eşzamanlı kullanıcıda API p95 < 300 ms | İP8–9'da ölçülecek |
 
 ## Klasör yapısı
 
@@ -31,7 +33,7 @@ config/      Kaynak tablolar ve sonuç özetleri (BIST 30 değişiklikleri, test
 data/        İndirilen ve üretilen veriler — repoya girmez, defterlerle yeniden üretilir
 docs/        Öneri formu, isterler, diyagramlar, veritabanı, veri hattı, raporlar, mockup'lar
 mobile/      Expo / React Native uygulaması
-notebooks/   Veri hattı ve deney defterleri (01 → 09, sırayla çalıştırılır)
+notebooks/   Veri hattı ve deney defterleri (01 → 17, sırayla; 15 test okumasıdır, yeniden çalıştırılmaz)
 scripts/     Yardımcı betikler
 src/         Ortak kod: backtest motoru, RL ortamı, test erişim kapısı
 ```
@@ -48,6 +50,12 @@ src/         Ortak kod: backtest motoru, RL ortamı, test erişim kapısı
 | `06_evds` | TCMB EVDS makro verileri, `available_at` ile |
 | `07_bolme` | Zaman sıralı bölme, test mührü; temel modeller (1/N, XU100, Markowitz) |
 | `09_ppo_basit` | Ortak motor ve RL ortamı, basit PPO (5 seed) |
+| `10_ozdenetim`, `11_ozdenetim_v2` | PatchTST öz-denetimli ön-eğitim (maskeleme + InfoNCE), temsil sınaması |
+| `12_ppo_ssl`, `13_teshis` | SSL gözlemli PPO, pürüzlülük teşhisi ve 5 günlük yumuşatma |
+| `14_transformer_kan` | Varlıklar arası Transformer + KAN ile PPO/SAC/TD3 (5 seed) |
+| `15_test_degerlendirme` | **Test setinin tek okuması** — Hedef 1 ve 2 (yeniden çalıştırılmaz) |
+| `16_ablasyon_hata` | Maliyet, işlem bandı, SSL ablation'ı, davranış ve alt dönem analizi |
+| `17_makro_ablasyon` | Makro öznitelikler (enflasyon, faiz, reel faiz, kur) ve bileşen karşılaştırması |
 
 EVDS için proje kökünde `.env` dosyasına `EVDS_API_KEY=...` yazılmalıdır (`.env` repoya girmez).
 
@@ -56,4 +64,4 @@ EVDS için proje kökünde `.env` dosyasına `EVDS_API_KEY=...` yazılmalıdır 
 - [Fonksiyonel isterler](docs/requirements/fonksiyonel_isterler.md) · [Fonksiyonel olmayan isterler](docs/requirements/fonksiyonel_olmayan_isterler.md)
 - [Use case](docs/diagrams/use_case.md) · [Sistem mimarisi](docs/diagrams/sistem_mimarisi.md) · [Akış diyagramları](docs/diagrams/akis_diyagramlari.md) · [AI pipeline](docs/diagrams/ai_pipeline.md)
 - [Veritabanı şeması](docs/database/veritabani_semasi.md) · [Teknoloji yığını](docs/teknoloji_yigini.md) · [Mockup'lar](docs/mockups/README.md)
-- [Veri hattı](docs/veri/veri_hatti.md) · [İP3 raporu](docs/raporlar/ip3_raporu.md)
+- [Veri hattı](docs/veri/veri_hatti.md) · [İP3 raporu](docs/raporlar/ip3_raporu.md) · [İP5–6 raporu](docs/raporlar/ip5_6_raporu.md)
