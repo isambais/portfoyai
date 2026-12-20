@@ -18,7 +18,7 @@ def _al(yol: str):
     try:
         return r.json()
     except ValueError:
-        raise RuntimeError(f'JSON değil: {r.text[:120]!r}')
+        raise RuntimeError(f'JSON değil: {r.text[:120]!r}') from None
 
 
 def _liste(j):

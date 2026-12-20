@@ -1,6 +1,5 @@
 """/health testleri. Veritabanı durumu SAHTE fonksiyonla verilir (mock):
 böylece iki dal da (bağlı / bağlantı yok) veritabanı olmadan test edilir."""
-import pytest
 from fastapi.testclient import TestClient
 
 from app.core import veritabani

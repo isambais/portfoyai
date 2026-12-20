@@ -1,0 +1,13 @@
+# Python stil denetimi (NFR-050). Çalıştırma (backend/):  ruff check .
+line-length = 160   # proje stili: yorumlu geniş satırlar
+target-version = "py312"
+extend-exclude = ["yuk/sonuc"]
+
+[lint]
+select = ["E", "F", "W", "B"]
+ignore = [
+  "B008",  # FastAPI: Depends(...) varsayılan argümanda kullanılır — çerçevenin önerdiği kalıp
+  "F811",  # pytest: fixture içe aktarılıp test argümanı olarak kullanılır
+  "E731",  # kısa yardımcı lambda'lar bilerek kullanılıyor
+  "B905",  # zip(strict=...) — eşit uzunluk zaten garantili
+]

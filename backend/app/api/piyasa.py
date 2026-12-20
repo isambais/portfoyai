@@ -59,8 +59,22 @@ def _yon(a, b, esik=1e-9):
     return 'flat' if a is None or b is None or abs(a - b) <= esik else ('up' if a > b else 'down')
 
 
+_ONBELLEK: dict = {}          # herkes için aynı veri: 60 sn bellekte tutulur (yük testi, İP9)
+ONBELLEK_SN = 60
+
+
 @router.get('/ozet', response_model=Ozet, summary='Kurlar, makro göstergeler, kriz uyarısı, veri güncelliği')
 async def ozet(k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depends(oturum_al)):
+    import time
+    simdi_ = time.monotonic()
+    if _ONBELLEK.get('t', -1e9) > simdi_ - ONBELLEK_SN:
+        return _ONBELLEK['v']
+    v = await _hesapla(db)
+    _ONBELLEK.update(t=simdi_, v=v)
+    return v
+
+
+async def _hesapla(db) -> Ozet:
     gun = bugun()
     usd_tcmb = await seri_degerleri(db, 'usdtry_tcmb', gun)
     usd = await _son_iki(db, 'USDTRY')

@@ -224,3 +224,7 @@ data/
 
 # PortföyAI logları (api.jsonl, zamanlayici.jsonl)
 logs/
+
+# Yük testi (backend/yuk): tokenlar ve ham sonuçlar
+backend/yuk/tokenlar.json
+backend/yuk/sonuc/

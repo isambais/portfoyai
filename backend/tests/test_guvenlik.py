@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import jwt
 import pytest
+from cryptography.exceptions import InvalidTag
 
 from app.core import guvenlik as g
 
@@ -32,7 +33,7 @@ def test_aes_gcm_geri_cozulur_ve_her_seferinde_farkli():  # NFR-017
 def test_aes_gcm_kurcalanirsa_cozulmez():
     veri = bytearray(g.sifrele('isam@ornek.com'))
     veri[-1] ^= 1
-    with pytest.raises(Exception):
+    with pytest.raises(InvalidTag):
         g.coz(bytes(veri))
 
 

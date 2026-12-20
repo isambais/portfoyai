@@ -226,7 +226,7 @@ async def kayit(istek: KayitIstegi, db: AsyncSession = Depends(oturum_al)):
     try:
         telefon = telefon_normal(istek.telefon)
     except ValueError as e:
-        raise HTTPException(422, {'mesaj': str(e)})
+        raise HTTPException(422, {'mesaj': str(e)}) from e
     eposta = eposta_normal(istek.eposta)
     e_ozet, t_ozet = ozet(eposta), ozet(telefon)
 
@@ -242,7 +242,7 @@ async def kayit(istek: KayitIstegi, db: AsyncSession = Depends(oturum_al)):
         await db.flush()
     except IntegrityError:                     # aynı anda iki kayıt: veritabanındaki UNIQUE son sözü söyler
         await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, 'Bu bilgiyle kayıtlı bir hesap var')
+        raise HTTPException(status.HTTP_409_CONFLICT, 'Bu bilgiyle kayıtlı bir hesap var') from None
     for belge_id in await _onay_belgesi_idleri(db):
         db.add(KullaniciOnayi(user_id=k.id, document_id=belge_id))
     await _kod_gonder(db, k, 'register', 'email')                                          # FR-003

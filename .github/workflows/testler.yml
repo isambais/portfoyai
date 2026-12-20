@@ -65,3 +65,26 @@ jobs:
 
       - name: Backend testleri (db dahil)
         run: python -m pytest
+
+  stil:
+    # NFR-044, NFR-050: Python stil denetimi (ruff, backend/ruff.toml) ve mobilde TypeScript tür denetimi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: ruff (backend)
+        run: pip install ruff && ruff check backend --config backend/ruff.toml
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: TypeScript tür denetimi (mobil)
+        working-directory: mobile
+        run: npm ci && npx tsc --noEmit -p .

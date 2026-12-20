@@ -24,7 +24,7 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 |---|---|---|
 | 1 | 2023–2025 test döneminde **USD bazında Sharpe oranı 1/N'den yüksek** ve USD bazında maksimum düşüş XU100'den en az %25 daha düşük (5 seed ortalaması) | **Test: ❌** SAC-TKAN USD Sharpe −0,130 (1/N 0,174), düşüş −27,4% (sınır −24,0%). 3. haftada revize edildi; öneri formundaki “reel TL Sharpe ≥ 1,0” eşiğini yüksek enflasyonda en basit stratejiler bile aşıyor ([İP3 raporu §9](docs/raporlar/ip3_raporu.md#9-nicel-hedeflerin-gözden-geçirilmesi)) |
 | 2 | Ön-eğitimli Transformer-KAN ajanının ön-eğitimsiz temel ajana göre Sharpe oranında en az %15 iyileşme (bootstrap, p < 0,05) | **Test: ❌** +%54, p = 0,089 |
-| 3 | ONNX modeliyle CPU'da öneri p95 < 50 ms; 100 eşzamanlı kullanıcıda API p95 < 300 ms | İP8–9'da ölçülecek |
+| 3 | ONNX modeliyle CPU'da öneri p95 < 50 ms; 100 eşzamanlı kullanıcıda API p95 < 300 ms | **✅** ONNX SAC-TKAN p95 0,85 ms ([defter 18](notebooks/18_onnx_sure.ipynb)) · API 100 kullanıcı p95 41 ms, 200 kullanıcı 74 ms, hatasız ([yük testi](docs/raporlar/yuk_testi.md)) |
 
 ## Klasör yapısı
 

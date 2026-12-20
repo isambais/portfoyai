@@ -8,6 +8,12 @@ from test_emir import ali, fiyat, istemci  # noqa: F401
 from test_makro import bos_makro, calistir  # noqa: F401
 
 
+@pytest.fixture(autouse=True)
+def onbellek_temiz():
+    from app.api import piyasa
+    piyasa._ONBELLEK.clear()
+
+
 @pytest.mark.db
 def test_ozet(bos_makro, istemci, ali):
     g = bugun()

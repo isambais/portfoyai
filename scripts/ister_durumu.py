@@ -28,7 +28,8 @@ ELLE = {  # kodda ID etiketi olmayan ama uygulanmış isterler (kanıtıyla)
     'NFR-037': ('🟡 kısmen', 'Backend pytest (95 test), her uç nokta en az bir testte; kapsam ölçümü İP9'),
     'NFR-038': ('✅ uygulandı', 'Getiri, Sharpe, Sortino, VaR, maliyet elle hesaplanan beklenen değerlerle test (`test_performans.py`, `test_emir.py`)'),
     'NFR-039': ('✅ uygulandı', 'Bozuk veri testleri: negatif/sıfır fiyat, boşluk, sıçrama (`test_fiyat_donustur.py`, `test_surpriz.py`)'),
-    'NFR-044': ('🟡 kısmen', 'GitHub Actions: backend testleri gerçek PostgreSQL ile; lint henüz yok'),
+    'NFR-044': ('✅ uygulandı', 'GitHub Actions: kod testleri, backend testleri (gerçek PostgreSQL), ruff ve TypeScript tür denetimi'),
+    'NFR-050': ('🟡 kısmen', 'Python: ruff (backend/ruff.toml) CI\'da; mobilde TypeScript tür denetimi, ESLint/Prettier henüz yok'),
     'NFR-045': ('✅ uygulandı', 'Her deney 5 sabit seed; kayıtlı modellerle sonuçlar birebir yeniden üretildi (defter 15 kuru çalıştırma)'),
     'NFR-049': ('✅ uygulandı', 'FastAPI Swagger (`/docs`), her uç noktada `summary`'),
 }

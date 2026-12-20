@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from app.api import bildirimler, emirler, kimlik, oneriler, performans, piyasa, portfoyler, saglik, sistem, varliklar
 from app.core.ayarlar import ayarlar
 from app.core.kayit import ISTEK_KIMLIGI, kur
+from app.core.sinir import Sinirlayici
 from app.core.veritabani import motor
 
 log = logging.getLogger('api')
@@ -35,6 +36,25 @@ def uygulama_olustur() -> FastAPI:
         lifespan=yasam_dongusu,
     )
     kur('api', dosya=a.ortam != 'test')
+
+    sinirlayici = Sinirlayici(a.istek_siniri, a.kimlik_siniri)
+    app.state.sinirlayici = sinirlayici
+
+    @app.middleware('http')
+    async def guvenlik(istek: Request, sonraki):
+        """NFR-013 istek sınırı + temel güvenlik başlıkları (NFR-014)."""
+        ip = istek.client.host if istek.client else '-'
+        bekle = app.state.sinirlayici.kontrol(ip, istek.url.path) if istek.url.path != '/health' else None
+        if bekle is not None:
+            yanit = JSONResponse({'detail': 'Çok fazla istek. Biraz sonra tekrar deneyin'}, status_code=429,
+                                 headers={'Retry-After': str(int(bekle) + 1)})
+        else:
+            yanit = await sonraki(istek)
+        yanit.headers.update({'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+                              'Referrer-Policy': 'no-referrer'})
+        if istek.url.path.startswith('/api/'):
+            yanit.headers['Cache-Control'] = 'no-store'           # kişisel veri ara belleklerde kalmasın
+        return yanit
 
     @app.middleware('http')
     async def istek_kaydi(istek: Request, sonraki):
