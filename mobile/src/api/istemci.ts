@@ -39,7 +39,7 @@ function mesajCikar(govde: unknown, durum: number): string {
   return 'İstek tamamlanamadı.';
 }
 
-type Secenek = { yontem?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; govde?: unknown; yetkili?: boolean };
+type Secenek = { yontem?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; govde?: unknown; yetkili?: boolean };
 
 async function gonder(yol: string, { yontem = 'GET', govde, yetkili = false }: Secenek): Promise<Response> {
   const token = yetkili ? await oturum.erisim() : null;

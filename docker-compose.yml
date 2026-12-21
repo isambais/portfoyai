@@ -1,8 +1,10 @@
-# PortföyAI · yerel geliştirme ortamı
-# Başlat:   docker compose up -d        Durum:  docker compose ps
-# Durdur:   docker compose down         Sıfırla (VERİ SİLİNİR): docker compose down -v
+# PortföyAI · yerel / sunucu ortamı (İP8)
+# Başlat:   docker compose up -d --build     Durum:  docker compose ps     Loglar: docker compose logs -f api
+# Durdur:   docker compose down               Sıfırla (VERİ SİLİNİR): docker compose down -v
 #
-# Şifre proje kökündeki .env dosyasından okunur (repoya girmez); örnek: .env.example
+# Servisler:  db (PostgreSQL 16) · api (FastAPI, :8000) · zamanlayici (her gün 19:15 günlük zincir)
+# Şifre ve anahtarlar proje kökündeki .env dosyasından okunur (repoya girmez); örnek: .env.example
+# Yalnız veritabanı:  docker compose up -d db
 services:
   db:
     image: postgres:16
@@ -11,6 +13,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-portfoyai}
       POSTGRES_USER: ${POSTGRES_USER:-portfoyai}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env dosyasinda tanimli olmali}
+      TZ: Europe/Istanbul
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -22,6 +25,45 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  api:
+    build: .
+    image: portfoyai-backend
+    container_name: portfoyai-api
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      ORTAM: ${ORTAM:-gelistirme}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data:/proj/data
+      - ./logs:/proj/logs
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  zamanlayici:
+    image: portfoyai-backend
+    pull_policy: never                        # imaj api servisiyle yerelde derlenir; Docker Hub'da aranmasın
+    container_name: portfoyai-zamanlayici
+    command: ["python", "-m", "app.zamanlayici"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      ORTAM: ${ORTAM:-gelistirme}
+    volumes:
+      - ./data:/proj/data
+      - ./logs:/proj/logs
+    depends_on:
+      api:
+        condition: service_healthy            # şema göçleri api açılırken uygulanır
+    healthcheck:
+      disable: true
     restart: unless-stopped
 
 volumes:

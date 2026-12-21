@@ -1,12 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useId, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useId, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { type ModelIzleme, sistemApi } from '@/api/sistem';
 import { GradientBg } from '@/components/gradient-bg';
-import { mockAgents, mockModelInfo, mockModelStats, mockRecommendation, mockSeedWeights } from '@/data/mock';
+import { usePortfoyler } from '@/hooks/use-portfoyler';
+import { mockAgents, mockRecommendation, mockSeedWeights } from '@/data/mock';
 import { colors, radius, spacing, typography } from '@/theme';
 import { formatPct } from '@/utils/format';
 import { assetName, biggestChange, recommendationHeadline } from '@/utils/recommendation';
@@ -32,6 +34,17 @@ const QUESTIONS = ['Neden altın?', 'Bu öneri riskli mi?', 'Uygulamazsam ne olu
 
 export default function AiScreen() {
   const r = mockRecommendation;
+  const { secili } = usePortfoyler();
+  const [iz, setIz] = useState<ModelIzleme | null>(null); // İP8: canlı (2026) model performansı
+  useFocusEffect(
+    useCallback(() => {
+      sistemApi.modelIzleme().then(setIz, () => setIz(null));
+    }, []),
+  );
+  const canli = iz?.durum === 'ok' ? iz : null;
+  const ms = canli ? Object.entries(canli.modeller).find(([ad]) => ad.startsWith('Markowitz'))?.[1] : undefined;
+  const esit = canli ? Object.entries(canli.modeller).find(([ad]) => ad.startsWith('1/N'))?.[1] : undefined;
+  const xu = canli ? Object.entries(canli.modeller).find(([ad]) => ad.startsWith('XU100'))?.[1] : undefined;
   const conf = CONF[r.confidence];
   const top = biggestChange(r);
   const [hero, setHero] = useState({ w: 0, h: 0 });
@@ -108,7 +121,7 @@ export default function AiScreen() {
               })}
             </View>
 
-            <Pressable style={styles.heroCta} onPress={() => router.push({ pathname: '/oneri/[id]', params: { id: r.id } })}>
+            <Pressable style={styles.heroCta} onPress={() => secili && router.push({ pathname: '/oneri/[id]', params: { id: secili.id } })}>
               <Text style={styles.heroCtaText}>Öneriyi incele</Text>
               <Ionicons name="arrow-forward" size={16} color={colors.primary.pressed} />
             </Pressable>
@@ -177,17 +190,25 @@ export default function AiScreen() {
           </View>
 
           {/* ── 4) KARNESİ (FR-062) ────────────────── */}
-          <Pressable style={styles.glass} onPress={() => router.push('/islemler')}>
+          <Pressable style={styles.glass} onPress={() => router.push('/veri')}>
             <View style={styles.rowBetween}>
-              <Text style={styles.cardHeading}>Şimdiye kadar ne yaptı?</Text>
+              <Text style={styles.cardHeading}>Canlıda ne yaptı?</Text>
               <Ionicons name="chevron-forward" size={18} color={colors.text.secondary} />
             </View>
-            <Text style={styles.caption}>Son {mockModelStats.recs} önerisi, 1 ay sonraki sonuçlarına göre.</Text>
-            <View style={styles.stats}>
-              <Stat value={`%${mockModelStats.hitRate}`} label="önerisi doğru çıktı" icon="checkmark-done" />
-              <Stat value={`+${formatPct(mockModelStats.avgMonthly)}`} label="aylık ortalama" icon="trending-up" />
-              <Stat value={`+${formatPct(mockModelStats.vsEqualWeight)}`} label="eşit dağıtmaktan iyi" icon="podium-outline" />
-            </View>
+            {canli && ms && esit ? (
+              <>
+                <Text style={styles.caption}>
+                  {new Date(canli.baslangic).toLocaleDateString('tr-TR')}'den beri ({canli.gun} işlem günü), modelin hiç görmediği veride.
+                </Text>
+                <View style={styles.stats}>
+                  <Stat value={`${ms.TL.getiri >= 0 ? '+' : '−'}${formatPct(Math.abs(ms.TL.getiri * 100))}`} label="model (TL)" icon="trending-up" />
+                  <Stat value={`${esit.TL.getiri >= 0 ? '+' : '−'}${formatPct(Math.abs(esit.TL.getiri * 100))}`} label="eşit dağıtım" icon="git-compare-outline" />
+                  {xu && <Stat value={`${xu.TL.getiri >= 0 ? '+' : '−'}${formatPct(Math.abs(xu.TL.getiri * 100))}`} label="BIST 100" icon="podium-outline" />}
+                </View>
+              </>
+            ) : (
+              <Text style={styles.caption}>Canlı performans ilk günlük güncellemeden sonra burada görünür.</Text>
+            )}
           </Pressable>
 
           {/* ── 5) AI'YE SOR (UC-26, FR-132) ───────── */}
@@ -212,7 +233,7 @@ export default function AiScreen() {
           {/* UC-36: veri güncelliği */}
           <Pressable style={styles.dataLink} onPress={() => router.push('/veri')}>
             <Ionicons name="server-outline" size={14} color={colors.accent.default} />
-            <Text style={styles.dataLinkText}>Veriler 5 dk önce güncellendi · model {mockModelInfo.trainedAt} tarihinde eğitildi</Text>
+            <Text style={styles.dataLinkText}>Veri kaynakları, günlük güncelleme ve modelin canlı performansı</Text>
           </Pressable>
           <Text style={styles.footer}>AI önerileri tahmindir, garanti değildir. Bu uygulama bir simülatördür; yatırım tavsiyesi değildir.</Text>
         </ScrollView>

@@ -24,9 +24,9 @@ async def aktif_kullanici(kimlik: HTTPAuthorizationCredentials | None = Depends(
     try:
         veri = erisim_token_coz(kimlik.credentials)
     except jwt.ExpiredSignatureError:
-        raise _yetkisiz('Oturum süresi doldu, tekrar giriş yapın')          # FR-010
+        raise _yetkisiz('Oturum süresi doldu, tekrar giriş yapın') from None          # FR-010
     except jwt.InvalidTokenError:
-        raise _yetkisiz('Geçersiz token')
+        raise _yetkisiz('Geçersiz token') from None
     k = await db.get(Kullanici, uuid.UUID(veri['sub']))
     if k is None or k.status != 'active':
         raise _yetkisiz('Hesap bulunamadı')

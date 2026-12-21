@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ApiHatasi, hataMetni } from '@/api/istemci';
 import { kimlikApi } from '@/api/kimlik';
-import { AuthScreen, authStyles as a, InfoBox, OtpStep, PrimaryButton } from '@/components/auth-ui';
+import { AuthScreen, authStyles as a, enterApp, InfoBox, OtpStep, PrimaryButton } from '@/components/auth-ui';
 import { colors, spacing } from '@/theme';
 import { pendingSignup } from '@/utils/auth';
 
@@ -29,8 +29,9 @@ export default function VerifyScreen() {
         await kimlikApi.kayitDogrula(target, kod);
         setDone(true);
       } else {
-        await kimlikApi.girisDogrula(target, kod);
-        router.replace({ pathname: '/pin', params: { mod: 'olustur' } }); // FR-138: önce PIN belirle
+        const { pinKorundu } = await kimlikApi.girisDogrula(target, kod);
+        if (pinKorundu) enterApp(); // aynı hesap, şifre değişmemiş: eski PIN geçerli
+        else router.replace({ pathname: '/pin', params: { mod: 'olustur' } }); // FR-138: yeni PIN belirle
       }
       return null;
     } catch (e) {

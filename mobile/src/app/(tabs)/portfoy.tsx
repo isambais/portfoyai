@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { type Donem, type Emir, emirApi, formatMiktar, type Performans, type Pozisyonlar } from '@/api/emir';
 import { hataMetni } from '@/api/istemci';
 import { portfoyApi } from '@/api/portfoy';
 import { Donut } from '@/components/donut';
@@ -11,13 +12,10 @@ import { GradientBg } from '@/components/gradient-bg';
 import { LineChart } from '@/components/line-chart';
 import {
   mockAssetSeries,
-  mockAutoDeposit,
   mockComparison,
   mockDataStatus,
-  mockPerformance,
   mockPortfolio,
   mockRealHoldings,
-  mockRiskMetrics,
   PERIODS,
 } from '@/data/mock';
 import { portfoyGuncelle, portfoyleriYenile, usePortfoyler } from '@/hooks/use-portfoyler';
@@ -27,9 +25,16 @@ import { formatPct, formatTL, splitMoney } from '@/utils/format';
 // Renk YATIRIM TÜRÜNE bağlı, sıraya değil
 const ASSET_CLASS_COLORS: Record<string, string> = {
   'Hisse (BIST)': colors.chart[0],
-  'Mevduat / Fon': colors.chart[1],
+  Nakit: colors.chart[1],
   Altın: colors.chart[2],
   Döviz: colors.chart[3],
+  Gümüş: '#94A3B8',
+  Emtia: '#A16207',
+  Kripto: '#DB2777',
+  'Yurt dışı endeks': '#0891B2',
+};
+const TUR_ETIKET: Record<string, string> = {
+  stock: 'Hisse (BIST)', gold: 'Altın', silver: 'Gümüş', fx: 'Döviz', commodity: 'Emtia', crypto: 'Kripto', index: 'Yurt dışı endeks',
 };
 
 const MAX_WEIGHT = 40; // FR-045: tek yatırım sınırı
@@ -44,46 +49,60 @@ const REPORTS = [
   { key: 'pdf', label: 'Portföy raporu (PDF)', icon: 'document-text-outline' as const },
 ];
 
-// FR-043 + FR-044: risk ölçüleri ve sade açıklamaları
-const RISK_ROWS = (m: typeof mockRiskMetrics) => [
+// FR-043 + FR-044: risk ölçüleri ve sade açıklamaları (backend: GET /portfoyler/{id}/performans)
+const AZ_VERI = (m: Performans) => `en az ${m.en_az_gun} işlem günü gerekir (şimdi ${m.gun_sayisi})`;
+const RISK_ROWS = (m: Performans) => [
   {
     key: 'vol',
-    label: 'Oynaklık',
-    value: formatPct(m.volatility),
-    info: 'Portföyünün değerinin bir yılda ne kadar inip çıktığını gösterir. Yüksekse daha dalgalı demektir.',
+    label: 'Oynaklık (yıllık)',
+    value: m.oynaklik !== null ? formatPct(Number((m.oynaklik * 100).toFixed(1))) : '—',
+    info:
+      'Portföyünün değerinin bir yılda ne kadar inip çıktığını gösterir. Yüksekse daha dalgalı demektir.' +
+      (m.oynaklik === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
   {
     key: 'mdd',
     label: 'En büyük düşüş',
-    value: '−' + formatPct(Math.abs(m.maxDrawdown)),
-    info: 'Son bir yılda en yüksek noktadan yaşanan en büyük kayıp. Kötü bir dönemde ne kadar düşebileceğine dair fikir verir.',
+    value: m.en_buyuk_dusus !== null ? '−' + formatPct(Math.abs(Number((m.en_buyuk_dusus * 100).toFixed(2)))) : '—',
+    info: 'Seçili dönemde en yüksek noktadan yaşanan en büyük kayıp. Kötü bir dönemde ne kadar düşebileceğine dair fikir verir.',
   },
   {
     key: 'sharpe',
     label: 'Sharpe',
-    value: m.sharpe.toLocaleString('tr-TR'),
-    info: 'Aldığın her birim riske karşılık ne kadar getiri elde ettiğini ölçer. Faize göre hesaplanır; 1\'in üstü iyidir.',
+    value: m.sharpe !== null ? m.sharpe.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) : '—',
+    info:
+      "Aldığın her birim riske karşılık, faizin üstünde ne kadar getiri elde ettiğini ölçer; 1'in üstü iyidir. Faiz olarak TCMB fonlama maliyeti kullanılır." +
+      (m.sharpe === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
   {
     key: 'sortino',
     label: 'Sortino',
-    value: m.sortino.toLocaleString('tr-TR'),
-    info: 'Sharpe gibidir ama sadece aşağı yönlü dalgalanmayı risk sayar. Yükselişler "risk" sayılmaz.',
+    value: m.sortino !== null ? m.sortino.toLocaleString('tr-TR', { maximumFractionDigits: 2 }) : '—',
+    info:
+      'Sharpe gibidir ama sadece aşağı yönlü dalgalanmayı risk sayar; yükselişler "risk" sayılmaz.' +
+      (m.sortino === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
   {
     key: 'var',
     label: 'Riskteki değer (%95)',
-    value: formatTL(m.var95),
-    info: '100 günün 95\'inde bir günlük kaybın bu tutarı aşmaması beklenir. Kötü bir gün için kaba bir sınırdır.',
+    value: m.riskteki_deger_95 !== null ? formatTL(m.riskteki_deger_95) : '—',
+    info:
+      "100 günün 95'inde bir günlük kaybın bu tutarı aşmaması beklenir (geçmiş günlere göre). Kötü bir gün için kaba bir sınırdır." +
+      (m.riskteki_deger_95 === null ? ` Hesaplamak için ${AZ_VERI(m)}.` : ''),
   },
 ];
+// Boş günleri bir önceki değerle doldur (çizgi kopmasın); başta değer yoksa 100
+const doldur = (a: (number | null)[]) => a.map((v, i) => v ?? a.slice(0, i).reverse().find((x) => x !== null) ?? 100);
+const DONEM: Record<(typeof PERIODS)[number]['key'], Donem> = { '1H': '1H', '1A': '1A', '3A': '3A', '1Y': '1Y', ALL: 'tumu' };
 
 export default function PortfoyScreen() {
   const p = mockPortfolio; // dağılım / performans / risk kartları: al-sat gelene kadar ÖRNEK veri
 
   // FR-028–031: portföy listesi, seçili portföy ve nakit backend'den (hooks/use-portfoyler.ts)
   const { liste, secili, sec, yuklendi, yukleniyor, hata } = usePortfoyler();
-  const [sheet, setSheet] = useState<null | 'portfolio' | 'report' | 'yonet'>(null); // hangi alt sayfa açık
+  const [sheet, setSheet] = useState<null | 'portfolio' | 'report' | 'yonet' | 'oto'>(null); // hangi alt sayfa açık
+  const [otoTutar, setOtoTutar] = useState('2000'); // FR-032
+  const [otoGun, setOtoGun] = useState('1');
   const [yeniAd, setYeniAd] = useState('');
   const [yatirilan, setYatirilan] = useState<number | null>(null); // nakit hareketlerinin toplamı
 
@@ -98,13 +117,74 @@ export default function PortfoyScreen() {
   const [compareA, setCompareA] = useState('Gram altın'); // FR-049
   const [compareB, setCompareB] = useState('USD');
 
+  // FR-129: pozisyonlar ve bekleyen emirler backend'den; ekrana her dönüşte (ör. al/sat sonrası) yenilenir
+  const [poz, setPoz] = useState<Pozisyonlar | null>(null);
+  const [bekleyen, setBekleyen] = useState<Emir[]>([]);
+  const pozYenile = useCallback(() => {
+    if (!secili || secili.tur !== 'sanal') return;
+    emirApi.pozisyonlar(secili.id).then(setPoz, () => setPoz(null));
+    emirApi.listele(secili.id, 'bekliyor').then(setBekleyen, () => setBekleyen([]));
+  }, [secili?.id, secili?.nakit]);
+  useFocusEffect(pozYenile);
+
+  function emirIptal(e: Emir) {
+    if (!secili) return;
+    Alert.alert('Emir iptal edilsin mi?', `${e.varlik} ${e.yon === 'al' ? 'alış' : 'satış'} emri`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'İptal et',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await emirApi.iptal(secili.id, e.id);
+            pozYenile();
+          } catch (err) {
+            Alert.alert('İptal edilemedi', hataMetni(err));
+          }
+        },
+      },
+    ]);
+  }
+
   const isReal = secili?.tur === 'gerçek'; // FR-038: gerçek portföyde kâr/zarar listesi
-  const deger = secili?.nakit ?? 0; // henüz al/sat yok → portföyün değeri = nakit
+  const deger = poz?.toplam_deger ?? secili?.nakit ?? 0; // nakit + pozisyonların son kapanışla değeri
   const total = splitMoney(deger);
 
-  // Toplam kazanç: şimdiki değer − eklenen para (al/sat gelene kadar 0)
+  // Toplam kazanç: şimdiki değer − eklenen para
   const gain = yatirilan === null ? 0 : deger - yatirilan;
   const gainPct = yatirilan ? (gain / yatirilan) * 100 : 0;
+
+  // FR-032: otomatik para ekleme planı
+  function otoAc() {
+    if (!secili) return;
+    setOtoTutar(String(secili.otomatik_para?.tutar ?? 2000));
+    setOtoGun(String(secili.otomatik_para?.gun ?? 1));
+    setSheet('oto');
+  }
+  async function otoKaydet() {
+    if (!secili) return;
+    const tutar = Number(otoTutar);
+    const gun = Number(otoGun);
+    if (!(tutar > 0 && tutar <= 1_000_000) || !(gun >= 1 && gun <= 28)) {
+      Alert.alert('Plan kaydedilemedi', 'Tutar 0 ile 1.000.000 TL arasında, gün 1 ile 28 arasında olmalı.');
+      return;
+    }
+    try {
+      portfoyGuncelle(await portfoyApi.otomatikPara(secili.id, tutar, gun));
+      setSheet(null);
+    } catch (e) {
+      Alert.alert('Plan kaydedilemedi', hataMetni(e));
+    }
+  }
+  async function otoDurdur() {
+    if (!secili) return;
+    try {
+      portfoyGuncelle(await portfoyApi.otomatikDurdur(secili.id));
+      setSheet(null);
+    } catch (e) {
+      Alert.alert('Durdurulamadı', hataMetni(e));
+    }
+  }
 
   async function adlandir() {
     if (!secili || !yeniAd.trim()) return;
@@ -141,22 +221,45 @@ export default function PortfoyScreen() {
   const [openInfo, setOpenInfo] = useState<string | null>(null); // hangi ⓘ açık
 
   const days = PERIODS.find((x) => x.key === period)!.days;
-  const perf = mockPerformance(days);
+  // FR-040, FR-042, FR-043: gerçek değer grafiği ve risk ölçüleri; ekrana dönünce ve dönem değişince yenilenir
+  const [perf, setPerf] = useState<Performans | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!secili || secili.tur !== 'sanal') return;
+      emirApi.performans(secili.id, DONEM[period]).then(setPerf, () => setPerf(null));
+    }, [secili?.id, secili?.nakit, period]),
+  );
   const youVsAi = mockComparison[1].ret - mockComparison[0].ret; // AI − sen
 
-  const typeHoldings = p.holdings.filter((h) => h.type === selectedType);
-  const typePct = typeHoldings.reduce((s, h) => s + h.pct, 0);
+  // "Paran nerede?": gerçek pozisyonlar türe göre + nakit (yüzdeler toplam değere göre)
+  const toplamDeger = poz?.toplam_deger ?? secili?.nakit ?? 0;
+  const dagilim = (() => {
+    const t: Record<string, number> = {};
+    for (const x of poz?.pozisyonlar ?? []) {
+      const k = TUR_ETIKET[x.tur] ?? x.tur;
+      t[k] = (t[k] ?? 0) + (x.deger ?? 0);
+    }
+    if ((poz?.nakit ?? secili?.nakit ?? 0) > 0) t.Nakit = poz?.nakit ?? secili?.nakit ?? 0;
+    return Object.entries(t)
+      .map(([label, v]) => ({ label, pct: toplamDeger > 0 ? Number(((v / toplamDeger) * 100).toFixed(1)) : 0, deger: v }))
+      .sort((a, b) => b.pct - a.pct);
+  })();
+  const typeHoldings = (poz?.pozisyonlar ?? [])
+    .filter((x) => (TUR_ETIKET[x.tur] ?? x.tur) === selectedType)
+    .map((x) => ({ asset: x.varlik, deger: x.deger ?? 0, pct: toplamDeger > 0 ? Number((((x.deger ?? 0) / toplamDeger) * 100).toFixed(1)) : 0 }));
+  const secilenDilim = dagilim.find((d) => d.label === selectedType);
 
-  // FR-045: yoğunlaşma
-  const biggest = [...p.holdings].sort((a, b) => b.pct - a.pct)[0];
-  const concentrated = biggest.pct > MAX_WEIGHT;
+  // FR-045: yoğunlaşma (gerçek ağırlıklardan)
+  const yg = perf?.yogunlasma;
+  const concentrated = !!yg?.uyari;
+  const enBuyukPay = yg ? Number((yg.en_buyuk_pay * 100).toFixed(1)) : 0;
 
   if (!secili) {
     return (
       <View style={styles.screen}>
         <GradientBg />
         <SafeAreaView style={[{ flex: 1 }, styles.bos]} edges={['top']}>
-          {!yuklendi || yukleniyor ? (
+          {yukleniyor || (!yuklendi && !hata) ? (
             <ActivityIndicator color={colors.accent.default} />
           ) : hata ? (
             <>
@@ -211,7 +314,13 @@ export default function PortfoyScreen() {
           </View>
           <View style={styles.row}>
             <View style={styles.outlinePill}>
-              <Text style={styles.outlinePillText}>Tümü nakit · henüz işlem yok</Text>
+              <Text style={styles.outlinePillText}>
+                {poz && poz.pozisyonlar.length > 0
+                  ? `${poz.pozisyonlar.length} varlık · nakit ${formatTL(poz.nakit)}`
+                  : bekleyen.length > 0
+                    ? `Tümü nakit · ${bekleyen.length} bekleyen emir`
+                    : 'Tümü nakit · henüz işlem yok'}
+              </Text>
             </View>
           </View>
 
@@ -226,28 +335,109 @@ export default function PortfoyScreen() {
             </Text>
           )}
 
+          {/* ── VARLIKLARIN VE EMİRLERİN (FR-129, gerçek veri) ── */}
+          {!isReal && (
+            <View style={styles.glass}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.cardHeading}>Varlıkların</Text>
+                <View style={{ flexDirection: 'row', gap: spacing.xs }}>
+                  <Pressable
+                    style={styles.duzenleBtn}
+                    onPress={() => secili && router.push({ pathname: '/portfoy-varliklar', params: { id: secili.id } })}
+                    accessibilityLabel="Varlıkları düzenle"
+                  >
+                    <Ionicons name="options-outline" size={16} color={colors.text.primary} />
+                  </Pressable>
+                  <Pressable style={styles.alSatBtn} onPress={() => router.push('/al-sat')} accessibilityLabel="Al / Sat">
+                    <Ionicons name="swap-horizontal" size={16} color={colors.text.inverse} />
+                    <Text style={styles.alSatText}>Al / Sat</Text>
+                  </Pressable>
+                </View>
+              </View>
+              {poz === null ? (
+                <ActivityIndicator color={colors.accent.default} />
+              ) : poz.pozisyonlar.length === 0 ? (
+                <Text style={styles.caption}>Henüz varlığın yok. "Al / Sat" ile ilk emrini ver; ertesi işlem günü kapanışında gerçekleşir.</Text>
+              ) : (
+                poz.pozisyonlar.map((x) => {
+                  const up = (x.kar_zarar ?? 0) >= 0;
+                  return (
+                    <Pressable
+                      key={x.varlik}
+                      style={styles.holding}
+                      onPress={() => router.push({ pathname: '/al-sat', params: { varlik: x.varlik, yon: 'sat' } })}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.bodyMedium} numberOfLines={1}>
+                          {x.varlik} <Text style={styles.caption}>{x.ad}</Text>
+                        </Text>
+                        <Text style={styles.caption}>
+                          {formatMiktar(x.miktar)} · {x.agirlik !== null ? `%${(x.agirlik * 100).toFixed(1)}` : '—'}
+                          {x.son_fiyat !== null ? ` · ${formatTL(x.son_fiyat)}` : ''}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.bodyMedium}>{x.deger !== null ? formatTL(x.deger) : '—'}</Text>
+                        {x.kar_zarar !== null && (
+                          <Text style={[styles.caption, { color: up ? colors.positive.text : colors.negative.text, fontWeight: '700' }]}>
+                            {up ? '+' : '−'}
+                            {formatTL(Math.abs(x.kar_zarar))} ({formatPct(Math.abs(x.kar_zarar_yuzde ?? 0))})
+                          </Text>
+                        )}
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+              {bekleyen.length > 0 && (
+                <View style={styles.inner}>
+                  <Text style={styles.bodyMedium}>Bekleyen emirler · ertesi işlem günü kapanışında</Text>
+                  {bekleyen.map((e) => (
+                    <View key={e.id} style={styles.rowBetween}>
+                      <Text style={[styles.body, { flex: 1 }]}>
+                        {e.yon === 'al' ? 'Al' : 'Sat'} {e.varlik} · {e.yon === 'al' ? formatTL(e.tutar ?? 0) : formatMiktar(e.miktar ?? 0)}
+                      </Text>
+                      <Text style={styles.link} onPress={() => emirIptal(e)}>
+                        İptal
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
           {/* Dürüstlük: aşağıdaki kartlar henüz gerçek pozisyonlardan hesaplanmıyor */}
           <View style={[styles.glass, styles.ornek]}>
             <Ionicons name="flask-outline" size={16} color={colors.warning.text} />
             <Text style={[styles.caption, { flex: 1, color: colors.warning.text }]}>
-              Aşağıdaki dağılım, performans ve risk kartları örnek veridir. Al/sat işlemleri (FR-129) eklenince gerçek pozisyonlarından hesaplanacak.
+              Varlıkların, emirlerin, otomatik para planın, değer grafiği, dağılım ve risk kartları gerçektir. "Modeli dinleseydin?" ve karşılaştırma kartları henüz örnek veridir.
             </Text>
           </View>
 
-          {/* FR-032: otomatik para ekleme planı */}
-          {!isReal && mockAutoDeposit.active && (
-            <View style={[styles.glass, styles.rowCard]}>
+          {/* FR-032: otomatik para ekleme planı (gerçek) */}
+          {!isReal && (
+            <Pressable style={[styles.glass, styles.rowCard]} onPress={otoAc}>
               <View style={styles.iconCircle}>
                 <Ionicons name="repeat" size={18} color={colors.accent.default} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.bodyMedium}>
-                  Her ayın {mockAutoDeposit.day}'inde {formatTL(mockAutoDeposit.amount)} ekleniyor
-                </Text>
-                <Text style={styles.caption}>Sonraki: {mockAutoDeposit.next}</Text>
+                {secili.otomatik_para ? (
+                  <>
+                    <Text style={styles.bodyMedium}>
+                      Her ayın {secili.otomatik_para.gun}'inde {formatTL(secili.otomatik_para.tutar)} ekleniyor
+                    </Text>
+                    <Text style={styles.caption}>Sonraki: {new Date(secili.otomatik_para.sonraki + 'T12:00:00').toLocaleDateString('tr-TR')}</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.bodyMedium}>Otomatik para ekle</Text>
+                    <Text style={styles.caption}>Her ay belirlediğin gün sanal bakiyene para eklensin</Text>
+                  </>
+                )}
               </View>
-              <Text style={styles.link}>Düzenle</Text>
-            </View>
+              <Text style={styles.link}>{secili.otomatik_para ? 'Düzenle' : 'Kur'}</Text>
+            </Pressable>
           )}
 
           {/* FR-038: gerçek varlıklar, kâr/zarar */}
@@ -297,20 +487,37 @@ export default function PortfoyScreen() {
                 </Pressable>
               ))}
             </View>
-            <LineChart
-              series={[
-                { name: 'Portföyün', values: perf.portfolio, color: colors.chart[0] },
-                { name: 'BIST 100', values: perf.xu100, color: colors.chart[1] },
-                { name: 'Enflasyon', values: perf.inflation, color: colors.text.secondary, dashed: true },
-              ]}
-            />
+            {perf === null ? (
+              <ActivityIndicator color={colors.accent.default} />
+            ) : perf.gun_sayisi < 2 ? (
+              <Text style={styles.caption}>Grafik için en az 2 işlem günü gerekir. Portföyün her işlem günü kapanışında bir değer kazanır.</Text>
+            ) : (
+              <>
+                <LineChart
+                  series={[
+                    { name: 'Portföyün', values: perf.portfoy, color: colors.chart[0] },
+                    { name: 'BIST 100', values: doldur(perf.xu100), color: colors.chart[1] },
+                    ...(perf.enflasyon.some((x) => x !== null)
+                      ? [{ name: 'Enflasyon', values: doldur(perf.enflasyon), color: colors.text.secondary, dashed: true }]
+                      : []),
+                  ]}
+                />
+                <Text style={styles.caption}>
+                  Bu dönem: portföyün {formatPct(Number(((perf.getiri ?? 0) * 100).toFixed(2)))}
+                  {perf.xu100_getiri !== null ? ` · BIST 100 ${formatPct(Number((perf.xu100_getiri * 100).toFixed(2)))}` : ''}
+                  {perf.enflasyon_getiri !== null ? ` · enflasyon ${formatPct(Number((perf.enflasyon_getiri * 100).toFixed(2)))}` : ''}
+                  {perf.reel_getiri !== null ? ` · reel (enflasyondan arındırılmış) ${perf.reel_getiri < 0 ? '−' : ''}${formatPct(Math.abs(Number((perf.reel_getiri * 100).toFixed(2))))}` : ''}.
+                  Eklediğin para getiri sayılmaz. TÜFE aylık açıklandığı için enflasyon çizgisi basamaklıdır.
+                </Text>
+              </>
+            )}
           </View>
 
           {/* ── 4) PARAN NEREDE? ──────────────────────── */}
           <View style={styles.glass}>
             <Text style={styles.cardHeading}>Paran nerede?</Text>
             <Donut
-              data={p.allocation.map((x) => ({ ...x, color: ASSET_CLASS_COLORS[x.label] ?? colors.text.secondary }))}
+              data={dagilim.map((x) => ({ label: x.label, pct: x.pct, color: ASSET_CLASS_COLORS[x.label] ?? colors.text.secondary }))}
               selected={selectedType}
               onSelect={setSelectedType}
             />
@@ -318,13 +525,13 @@ export default function PortfoyScreen() {
               <View style={styles.inner}>
                 <View style={styles.rowBetween}>
                   <Text style={styles.bodyMedium}>{selectedType}</Text>
-                  <Text style={styles.bodyMedium}>{formatTL((typePct / 100) * p.totalValue)}</Text>
+                  <Text style={styles.bodyMedium}>{formatTL(secilenDilim?.deger ?? 0)}</Text>
                 </View>
                 {typeHoldings.map((h) => (
                   <View key={h.asset} style={styles.rowBetween}>
                     <Text style={styles.body}>{h.asset}</Text>
                     <Text style={styles.body}>
-                      %{h.pct} · {formatTL((h.pct / 100) * p.totalValue)}
+                      %{h.pct} · {formatTL(h.deger)}
                     </Text>
                   </View>
                 ))}
@@ -345,13 +552,17 @@ export default function PortfoyScreen() {
                 color={concentrated ? colors.warning.text : colors.positive.text}
               />
               <Text style={[styles.statusText, { color: concentrated ? colors.warning.text : colors.positive.text }]}>
-                {concentrated
-                  ? `${biggest.asset} %${biggest.pct} ile çok ağır (sınır %${MAX_WEIGHT})`
-                  : `Yoğunlaşma yok · en büyük pay %${biggest.pct} (sınır %${MAX_WEIGHT})`}
+                {!yg?.en_buyuk_varlik
+                  ? 'Henüz varlık yok · tümü nakit'
+                  : concentrated
+                    ? yg.en_buyuk_pay > MAX_WEIGHT / 100
+                      ? `${yg.en_buyuk_varlik} %${enBuyukPay} ile çok ağır (sınır %${MAX_WEIGHT})`
+                      : `${yg.en_buyuk_sektor} sektörü %${Number((yg.sektor_payi * 100).toFixed(1))} (sınır %50)`
+                    : `Yoğunlaşma yok · en büyük pay %${enBuyukPay} (sınır %${MAX_WEIGHT})`}
               </Text>
             </View>
 
-            {RISK_ROWS(mockRiskMetrics).map((m) => (
+            {perf && RISK_ROWS(perf).map((m) => (
               <View key={m.key} style={styles.metric}>
                 <View style={styles.rowBetween}>
                   <Pressable style={styles.row} onPress={() => setOpenInfo(openInfo === m.key ? null : m.key)} hitSlop={6}>
@@ -423,33 +634,6 @@ export default function PortfoyScreen() {
             />
           </View>
 
-          {/* ── 6) TÜM YATIRIMLAR ─────────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Tüm yatırımların</Text>
-            {[...p.holdings]
-              .sort((a, b) => b.pct - a.pct)
-              .map((h) => (
-                <Pressable
-                  key={h.asset}
-                  style={styles.holding}
-                  onPress={() => router.push({ pathname: '/varlik/[name]', params: { name: h.asset } })}
-                >
-                  <View style={[styles.dot, { backgroundColor: ASSET_CLASS_COLORS[h.type] }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium} numberOfLines={1}>
-                      {h.asset}
-                    </Text>
-                    <Text style={styles.caption}>{h.type}</Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.bodyMedium}>{formatTL((h.pct / 100) * p.totalValue)}</Text>
-                    <Text style={styles.caption}>%{h.pct}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={colors.text.secondary} />
-                </Pressable>
-              ))}
-          </View>
-
           <Pressable style={styles.ghostPill} onPress={() => router.navigate('/icgoruler')}>
             <Ionicons name="bulb-outline" size={18} color={colors.text.primary} />
             <Text style={styles.ghostPillText}>İÇGÖRÜLERİ GÖR</Text>
@@ -510,6 +694,24 @@ export default function PortfoyScreen() {
                 <Ionicons name="add-circle-outline" size={22} color={colors.accent.default} />
                 <Text style={[styles.bodyMedium, { color: colors.accent.default }]}>Yeni portföy oluştur</Text>
               </Pressable>
+            </>
+          ) : sheet === 'oto' ? (
+            <>
+              <Text style={styles.cardHeading}>Otomatik para ekleme</Text>
+              <Text style={styles.caption}>Her ay seçtiğin günde bu tutar sanal bakiyene eklenir (gerçek para değildir). İlk ekleme, bugünden sonraki ilk o gündür.</Text>
+              <Text style={styles.bodyMedium}>Tutar (₺)</Text>
+              <TextInput style={styles.adInput} value={otoTutar} onChangeText={(t) => setOtoTutar(t.replace(/\D/g, '').slice(0, 7))} keyboardType="number-pad" placeholder="2000" placeholderTextColor={colors.text.secondary} />
+              <Text style={styles.bodyMedium}>Ayın kaçında? (1–28)</Text>
+              <TextInput style={styles.adInput} value={otoGun} onChangeText={(t) => setOtoGun(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" placeholder="1" placeholderTextColor={colors.text.secondary} />
+              <Pressable style={styles.bosBtn} onPress={otoKaydet}>
+                <Text style={styles.bosBtnText}>{secili?.otomatik_para ? 'Planı güncelle' : 'Planı kur'}</Text>
+              </Pressable>
+              {secili?.otomatik_para && (
+                <Pressable style={styles.sheetRow} onPress={otoDurdur}>
+                  <Ionicons name="stop-circle-outline" size={20} color={colors.negative.text} />
+                  <Text style={[styles.bodyMedium, { color: colors.negative.text }]}>Otomatik eklemeyi durdur</Text>
+                </Pressable>
+              )}
             </>
           ) : sheet === 'yonet' ? (
             <>
@@ -636,6 +838,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
+  alSatBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.text.primary, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 8 },
+  duzenleBtn: { width: 34, height: 34, borderRadius: radius.full, backgroundColor: 'rgba(30,41,59,0.08)', alignItems: 'center', justifyContent: 'center' },
+  alSatText: { ...typography.caption, fontWeight: '700', color: colors.text.inverse },
 
   tableRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingVertical: 6, paddingHorizontal: spacing.xs },
   tableRowYou: { backgroundColor: colors.accent.light, borderRadius: radius.sm },

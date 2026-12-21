@@ -31,6 +31,17 @@ class Ayarlar(BaseSettings):
     hmac_anahtari: str = ''            # HMAC-SHA256: e-posta/telefon arama özeti, kod özeti
     jwt_anahtari: str = ''             # JWT imzası (HS256)
 
+    smtp_host: str = ''
+    smtp_port: int = 587
+    smtp_from: str = ''
+    smtp_user: str = ''
+    smtp_password: str = ''
+    smtp_implicit_tls: bool = False
+
+    # NFR-013: dakikada istek sınırı (IP başına); 0 = kapalı. Testlerde kapalı, yük testinde bilerek kapatılabilir.
+    istek_siniri: int = 100
+    kimlik_siniri: int = 10
+
     @property
     def veritabani_url(self) -> str:
         return (f'postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}'

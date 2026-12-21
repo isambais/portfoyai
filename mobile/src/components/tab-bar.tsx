@@ -1,9 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { MaterialTopTabBarProps } from 'expo-router/js-top-tabs';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, LinearTransition, ZoomIn } from 'react-native-reanimated';
 
-import { colors, radius, spacing, typography } from '@/theme';
+import { GradientFill } from '@/components/motion';
+import { colors, radius, sections, type SectionKey, spacing, typography } from '@/theme';
+
+// Seçili sekmenin rengi: her bölüm kendi renginde parlar
+const TAB_SECTION: Record<string, SectionKey> = { index: 'home', portfoy: 'home', ai: 'ai', simulator: 'sim', piyasa: 'market' };
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 // Kaydırmalı sekmelerin (TopTabs) tabBar'a verdiği bilgiler: hangi sekme seçili, nasıl geçilir...
@@ -35,24 +40,27 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab, ins
           };
 
           return (
-            <Pressable
-              key={route.key}
-              onPress={onPress}
-              style={[styles.item, focused && styles.itemActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={title}
+            <Pressable key={route.key} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={title}>
+            <Animated.View
+              layout={LinearTransition.springify().damping(14)}
+              style={[styles.item, focused && styles.itemActive, focused && { shadowColor: sections[TAB_SECTION[route.name] ?? 'home'].a }]}
             >
+              {focused && (
+                <Animated.View entering={ZoomIn.springify().damping(12)} style={[StyleSheet.absoluteFill, { borderRadius: radius.full, overflow: 'hidden' }]}>
+                  <GradientFill from={sections[TAB_SECTION[route.name] ?? 'home'].a} to={sections[TAB_SECTION[route.name] ?? 'home'].a2} />
+                </Animated.View>
+              )}
               <Ionicons
                 name={focused ? icon?.on : icon?.off}
                 size={20}
                 color={focused ? colors.text.inverse : colors.text.secondary}
               />
               {focused && (
-                <Text style={styles.label} numberOfLines={1}>
+                <Animated.Text entering={FadeIn.delay(80)} style={styles.label} numberOfLines={1}>
                   {title}
-                </Text>
+                </Animated.Text>
               )}
+            </Animated.View>
             </Pressable>
           );
         })}
@@ -89,6 +97,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.sm + 4,
   },
-  itemActive: { backgroundColor: colors.primary.pressed, paddingHorizontal: spacing.md },
+  // Seçili hap: renk geçişli dolgu (GradientFill) + kendi renginde parlayan gölge
+  itemActive: { paddingHorizontal: spacing.md, shadowOpacity: 0.45, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
   label: { ...typography.caption, fontWeight: '700', color: colors.text.inverse },
 });

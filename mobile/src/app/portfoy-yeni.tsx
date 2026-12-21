@@ -119,7 +119,7 @@ export default function YeniPortfoyScreen() {
       </View>
 
       {hata && <InfoBox tone="error" icon="alert-circle">{hata}</InfoBox>}
-      <InfoBox icon="information-circle-outline">Tek bir varlığın ağırlığı %40'ı geçemez (FR-045); bu yüzden en az 2 varlık gerekir.</InfoBox>
+      <InfoBox icon="information-circle-outline">Tek bir varlığın ağırlığı %40'ı geçemez (FR-045); bu yüzden en az 2 varlık gerekir. Model önerisi için en az 3 varlık seç.</InfoBox>
     </AuthScreen>
   );
 }

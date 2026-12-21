@@ -1,7 +1,9 @@
 -- ═══════════════════════════════════════════════════════════════════
 -- PortföyAI · Veritabanı şeması · PostgreSQL 16
--- Sürüm 1.1 · Hafta 4 · Ayrıntılı açıklama: veritabani_semasi.md
+-- Sürüm 1.3 · Hafta 5 · Ayrıntılı açıklama: veritabani_semasi.md
 -- v1.1: assets.asset_type'a İP3 evrenindeki silver, commodity, crypto eklendi
+-- v1.2: orders tablosu (serbest al/sat emirleri, t+1 kapanışta gerçekleşir; FR-129)
+-- v1.3: portfolios.auto_topup_since (otomatik para ekleme planının başladığı gün; FR-032)
 -- Bu dosyayı değiştirirken veritabani_semasi.md içindeki ER diyagramını
 -- ve veri sözlüğünü de güncelleyin. Kurallar: schema_test.sql
 -- ═══════════════════════════════════════════════════════════════════
@@ -460,6 +462,7 @@ CREATE TABLE portfolios (
   cash numeric(14,2) NOT NULL DEFAULT 0 CHECK (cash >= 0),
   auto_topup_amount numeric(12,2) CHECK (auto_topup_amount > 0),
   auto_topup_day smallint CHECK (auto_topup_day BETWEEN 1 AND 28),
+  auto_topup_since date,
   created_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
   CHECK (kind = 'real' OR initial_capital IS NOT NULL)
@@ -474,6 +477,7 @@ COMMENT ON COLUMN portfolios.initial_capital IS 'Başlangıç sermayesi ≥ 1.00
 COMMENT ON COLUMN portfolios.cash IS 'Yatırılmamış nakit (sanal bakiye)';
 COMMENT ON COLUMN portfolios.auto_topup_amount IS 'Aylık otomatik sanal para (FR-032)';
 COMMENT ON COLUMN portfolios.auto_topup_day IS 'Ayın kaçında eklenir';
+COMMENT ON COLUMN portfolios.auto_topup_since IS 'Planın kurulduğu gün; ilk ekleme bu günden SONRAKİ ilk ödeme günüdür (v1.3)';
 COMMENT ON COLUMN portfolios.created_at IS 'Oluşturulma zamanı';
 COMMENT ON COLUMN portfolios.deleted_at IS 'Silindiyse zamanı (FR-030)';
 CREATE INDEX portfolios_user_idx ON portfolios (user_id) WHERE deleted_at IS NULL;
@@ -681,6 +685,40 @@ COMMENT ON COLUMN trades.price_try IS 't+1 kapanış fiyatı (FR-035)';
 COMMENT ON COLUMN trades.commission_try IS 'Komisyon (NFR-029)';
 COMMENT ON COLUMN trades.slippage_try IS 'Kayma (NFR-029)';
 COMMENT ON COLUMN trades.tax_try IS 'Stopaj / BSMV';
+
+CREATE TABLE orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  side text NOT NULL CHECK (side IN ('buy','sell')),
+  amount_try numeric(14,2) CHECK (amount_try > 0),
+  quantity numeric(20,6) CHECK (quantity > 0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','executed','cancelled','rejected')),
+  order_date date NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  executed_on date,
+  rebalance_id uuid REFERENCES rebalances(id),
+  reject_reason text,
+  closed_at timestamptz,
+  CHECK ((side = 'buy') = (amount_try IS NOT NULL)),
+  CHECK ((side = 'sell') = (quantity IS NOT NULL)),
+  CHECK ((status = 'executed') = (rebalance_id IS NOT NULL AND executed_on IS NOT NULL))
+);
+COMMENT ON TABLE orders IS 'Serbest al / sat emirleri: verildiği gün bekler, ertesi işlem günü kapanışında gerçekleşir. [FR-035, FR-129] (v1.2)';
+COMMENT ON COLUMN orders.id IS 'Birincil anahtar';
+COMMENT ON COLUMN orders.portfolio_id IS 'Sanal portföy';
+COMMENT ON COLUMN orders.asset_id IS 'Varlık (portföy evreninde olmalı)';
+COMMENT ON COLUMN orders.side IS 'Al / sat';
+COMMENT ON COLUMN orders.amount_try IS 'Alışta harcanacak TL (maliyet dahil)';
+COMMENT ON COLUMN orders.quantity IS 'Satışta satılacak miktar';
+COMMENT ON COLUMN orders.status IS 'Bekliyor / gerçekleşti / iptal / reddedildi';
+COMMENT ON COLUMN orders.order_date IS 'Verildiği gün (İstanbul saati); gerçekleşme bundan SONRAKİ ilk işlem günü (FR-035)';
+COMMENT ON COLUMN orders.created_at IS 'Verilme zamanı';
+COMMENT ON COLUMN orders.executed_on IS 'Gerçekleştiği işlem günü (t+1)';
+COMMENT ON COLUMN orders.rebalance_id IS 'Gerçekleşince oluşan işlem kaydı (rebalances, kind = manual)';
+COMMENT ON COLUMN orders.reject_reason IS 'Reddedildiyse nedeni (ör. yetersiz nakit)';
+COMMENT ON COLUMN orders.closed_at IS 'Gerçekleşme / iptal / ret zamanı';
+CREATE INDEX orders_pending_idx ON orders (portfolio_id) WHERE status = 'pending';
 
 CREATE TABLE recommendation_outcomes (
   recommendation_id uuid NOT NULL REFERENCES recommendations(id) ON DELETE CASCADE,

@@ -66,7 +66,7 @@ export default function PinScreen() {
   }
 
   async function cikisYap(neden?: string) {
-    await kimlikApi.cikis();
+    await kimlikApi.cikis(!!neden); // 5 hatalı PIN → PIN de silinir
     if (router.canDismiss()) router.dismissAll();
     // 5 hatadan sonra giriş ekranı "oturumun sona erdi" uyarısıyla açılır
     if (neden) router.replace({ pathname: '/giris', params: { sure: '1' } });
