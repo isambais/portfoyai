@@ -5,15 +5,19 @@ Akış:  kayit → kayit/dogrula  ·  giris → giris/dogrula → (erişim + yen
 """
 import hashlib
 import hmac
+import json
 import uuid
+from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.api.bagimliliklar import aktif_kullanici
 from app.core import bildirim
@@ -25,6 +29,7 @@ from app.core.guvenlik import (ERISIM_SURESI, KILIT_ESIGI, KILIT_SURESI, KOD_DEN
                                sifre_izi)
 from app.core.veritabani import oturum_al
 from app.modeller import DogrulamaKodu, GirisOturumu, Kullanici, KullaniciOnayi, OnayBelgesi
+from app.oneri.risk import KATSAYI, Profil, profil_sec
 
 router = APIRouter(prefix='/api/v1/auth', tags=['kimlik'])
 
@@ -153,7 +158,10 @@ async def _kod_gonder(db: AsyncSession, k: Kullanici, amac: str, kanal: str) -> 
     db.add(DogrulamaKodu(user_id=k.id, channel=kanal, purpose=amac, code_hash=kod_ozeti(kod, k.id, amac),
                          sent_at=t, expires_at=t + KOD_SURESI))
     alici = coz(k.email_enc) if kanal == 'email' else coz(k.phone_enc)
-    bildirim.kod_gonder(kanal, alici, kod, amac)
+    try:
+        await run_in_threadpool(bildirim.kod_gonder, kanal, alici, kod, amac)
+    except bildirim.KodGonderilemedi:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Doğrulama kodu şu anda gönderilemiyor') from None
 
 
 async def _kod_dogru(db: AsyncSession, k: Kullanici, amac: str, kanal: str, kod: str) -> bool:
@@ -330,6 +338,52 @@ async def ben(k: Kullanici = Depends(aktif_kullanici)):
                      telefon=telefon_maskele(coz(k.phone_enc)), eposta_dogrulandi=k.email_verified_at is not None,
                      rol=k.role, risk_profili=k.risk_profile, dil=k.language, tema=k.theme,
                      pin_anahtari=hashlib.sha256(f'{k.id}:{sifre_izi(k.password_hash)}'.encode()).hexdigest()[:24])
+
+
+class RiskIstegi(BaseModel):
+    cevaplar: list[Annotated[int, Field(strict=True, ge=1, le=3)]] = Field(min_length=6, max_length=6)
+
+
+class RiskKaydi(BaseModel):
+    profil: Profil
+    puan: int
+    tarih: datetime
+
+
+class RiskDurumu(BaseModel):
+    profil: Profil
+    gecmis: list[RiskKaydi]
+
+
+async def _risk_durumu(db: AsyncSession, k: Kullanici) -> RiskDurumu:
+    rows = await db.execute(text(
+        'SELECT profile, score, created_at FROM risk_assessments WHERE user_id = :uid '
+        'ORDER BY created_at DESC, id DESC LIMIT 50'), {'uid': k.id})
+    return RiskDurumu(profil=k.risk_profile, gecmis=[
+        RiskKaydi(profil=profil, puan=puan, tarih=tarih) for profil, puan, tarih in rows
+    ])
+
+
+@router.get('/risk-profili', response_model=RiskDurumu, summary='Risk profili ve test geçmişi')
+async def risk_durumu(k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depends(oturum_al)):
+    return await _risk_durumu(db, k)
+
+
+@router.post('/risk-profili', response_model=RiskDurumu, summary='Altı risk testi yanıtını kaydet')
+async def risk_kaydet(istek: RiskIstegi, k: Kullanici = Depends(aktif_kullanici),
+                      db: AsyncSession = Depends(oturum_al)):
+    await db.execute(select(Kullanici.id).where(Kullanici.id == k.id).with_for_update())
+    puan = sum(istek.cevaplar)
+    profil = profil_sec(puan)
+    await db.execute(text(
+        'INSERT INTO risk_assessments (user_id, answers, score, profile, risk_lambda, created_at) '
+        'VALUES (:uid, CAST(:cevaplar AS jsonb), :puan, :profil, :katsayi, clock_timestamp())'),
+        dict(uid=k.id, cevaplar=json.dumps(dict(enumerate(istek.cevaplar, 1))),
+             puan=puan, profil=profil, katsayi=KATSAYI[profil]))
+    await db.execute(update(Kullanici).where(Kullanici.id == k.id).values(risk_profile=profil))
+    sonuc = await _risk_durumu(db, k)
+    await db.commit()
+    return sonuc
 
 
 # ── FR-011: şifre sıfırlama ───────────────────────────────────────────────────

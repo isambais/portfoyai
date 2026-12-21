@@ -21,6 +21,11 @@ export type Ben = {
 };
 
 type Mesaj = { mesaj: string };
+export type RiskProfilKodu = 'temkinli' | 'dengeli' | 'cesur';
+export type RiskDurumu = {
+  profil: RiskProfilKodu;
+  gecmis: { profil: RiskProfilKodu; puan: number; tarih: string }[];
+};
 
 // Giriş kodunu yeniden göndermek için backend şifreyi tekrar ister. Şifre YALNIZ bellekte, kod girilene kadar
 // tutulur; diske yazılmaz ve giriş bitince silinir.
@@ -60,6 +65,9 @@ export const kimlikApi = {
   yeniSifre: (sifirlama_token: string, yeni_sifre: string) => POST('/api/v1/auth/sifre-sifirla/yeni', { sifirlama_token, yeni_sifre }),
 
   ben: () => api<Ben>('/api/v1/auth/ben', { yetkili: true }),
+  riskProfili: () => api<RiskDurumu>('/api/v1/auth/risk-profili', { yetkili: true }),
+  riskKaydet: (cevaplar: number[]) =>
+    api<RiskDurumu>('/api/v1/auth/risk-profili', { yontem: 'POST', yetkili: true, govde: { cevaplar } }),
 
   // pinSil: 5 hatalı PIN gibi güvenlik çıkışlarında true. Normal çıkışta PIN telefonda kalır; aynı hesapla tekrar
   // girişte yeniden sorulmaz (başka hesap girerse zaten silinir).

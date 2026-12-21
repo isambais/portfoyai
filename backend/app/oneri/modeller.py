@@ -6,10 +6,11 @@ from sqlalchemy import text
 
 # kod → (semver, durum, görünen ad, yapılandırma, doğrulama ölçüleri)
 MODELLER = {
-    'maks_sharpe': ('v1.0', 'live', 'Markowitz maks-Sharpe',
+    'maks_sharpe': ('v1.1', 'live', 'Markowitz (risk profilli)',
                     dict(tur='markowitz', amac='maks_sharpe', pencere=252, kovaryans='ledoit_wolf', ust=0.40,
-                         siklik='aylık'),
-                    dict(dogrulama_usd_sharpe=0.890, dogrulama_usd_maks_dusus=-0.31, yayin_kapisi='geçti')),
+                         risk_ayari='minimum_varyans_karisimi', minimum_varyans_payi='lambda / (1 + lambda)',
+                         siklik='günlük'),
+                    dict(durum='Maks-Sharpe referansının risk profilli demo sürümü; ayrı backtest bekliyor')),
     'sac_tkan': ('v0.1', 'candidate', 'SAC Transformer-KAN (deneysel)',
                  dict(tur='rl', algoritma='SAC', politika='VarlikTransformerKAN', gozlem='4 öznitelik + 8 SSL (yumuşak 5)',
                       sicaklik=1.0, bant=0.10, seed=5, siklik='günlük'),
@@ -20,6 +21,8 @@ VARSAYILAN = 'maks_sharpe'
 
 async def kaydet(db) -> dict[str, int]:
     """Model kayıtlarını ekler (yoksa) ve {kod: model_versions.id} döner."""
+    await db.execute(text("UPDATE model_versions SET status = 'retired' "
+                          "WHERE semver = 'v1.0' AND config->>'kod' = 'maks_sharpe' AND status = 'live'"))
     ids = {}
     for kod, (semver, durum, ad, ayar, olcu) in MODELLER.items():
         ids[kod] = await db.scalar(text(

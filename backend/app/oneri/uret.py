@@ -3,9 +3,8 @@
 Çalıştırma (backend/ klasöründe):  python -m app.oneri.uret
 Günlük güncellemede, emirler ve onaylı öneriler uygulandıktan SONRA kendiliğinden çalışır. Tekrar güvenli.
 
-Maks-Sharpe (varsayılan, yayında): backtest'teki gibi AYDA BİR öneri — o ay öneri yoksa, ayın ilk işlem günü verisiyle.
-İşlem bandı: önerilen ile mevcut dağılım arasındaki fark (Σ|w − w₀|) 0,10'dan küçükse öneri üretilmez (gereksiz
-maliyet olmasın; RL ajanı da aynı bantla eğitildi). Yeni öneri gelince bekleyen eski öneri 'expired' olur.
+Maks-Sharpe tabanlı demo, her BIST işlem günü için bir öneri saklar. Dağılım farkı (Σ|w − w₀|) 0,10'dan
+küçükse öneri görünür, yeniden dağılım bildirimi gönderilmez. Yeni öneri gelince bekleyen eski öneri 'expired' olur.
 """
 import asyncio
 import json
@@ -16,8 +15,9 @@ import pandas as pd
 from sqlalchemy import select, text
 
 from app.emir import hesap
-from app.modeller import Kullanici, Portfoy, PortfoyEvreni, Pozisyon, Varlik
+from app.modeller import Portfoy, PortfoyEvreni, Pozisyon, Varlik
 from app.oneri import markowitz, modeller
+from app.oneri.risk import KATSAYI
 
 BANT = 0.10
 GERI_GUN = 400          # 252 işlem günü için takvim günü payı
@@ -65,25 +65,26 @@ async def mevcut_agirlik(db, p: Portfoy, gun: date) -> tuple[dict[int, float], f
     return ({a: v / V for a, v in deger.items()} if V > 0 else {}), V
 
 
-def aciklama(w: dict[str, float], nakit: float) -> str:
+def aciklama(w: dict[str, float], nakit: float, risk: str) -> str:
     ilk = sorted(w.items(), key=lambda x: -x[1])[:3]
     paylar = ', '.join(f'{s} %{v * 100:.1f}'.replace('.', ',') for s, v in ilk if v > 0)
-    return ('Markowitz maks-Sharpe: son 1 yılın günlük getiri ve oynaklığına göre, aldığın risk başına getiriyi en '
-            f'yüksek yapan dağılım. En büyük paylar: {paylar}.' +
+    return ('Markowitz: son 1 yılın günlük verileriyle hesaplanan maks-Sharpe ve düşük oynaklık dağılımları, '
+            f'{risk} risk profiline göre birleştirildi. En büyük paylar: {paylar}.' +
             (f' Nakit %{nakit * 100:.1f}'.replace('.', ',') + ' (tek varlık sınırı %40).' if nakit > 0.005 else '') +
             ' Geçmiş sonuçlar geleceği garanti etmez; yatırım tavsiyesi değildir.')
 
 
 async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
+    await db.refresh(p, with_for_update=True)
+    if p.deleted_at is not None:
+        return 'silindi'
     kod = modeller.portfoy_modeli(p.model_config)
     if kod != 'maks_sharpe':
         return 'model_hazir_degil'                         # SAC-TKAN: ikinci aşama
-    ay_basi = gun.replace(day=1)
-    var = await db.scalar(text("SELECT count(*) FROM recommendations WHERE portfolio_id = :p AND rec_date >= :b "
-                                "AND status <> 'expired'"),   # varlık/model değişince süresi dolan sayılmaz
-                          {'p': p.id, 'b': ay_basi})
+    var = await db.scalar(text('SELECT 1 FROM recommendations WHERE portfolio_id = :p AND rec_date = :gun'),
+                          {'p': p.id, 'gun': gun})
     if var:
-        return 'bu_ay_var'
+        return 'bugun_var'
     evren = (await db.execute(select(Varlik.id, Varlik.symbol).join(PortfoyEvreni, PortfoyEvreni.asset_id == Varlik.id)
                               .where(PortfoyEvreni.portfolio_id == p.id, Varlik.tradable))).all()
     px = await fiyat_gecmisi(db, [a for a, _ in evren], gun)
@@ -96,7 +97,11 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         print(f'  · {p.name}: evrende {len(evren)} varlık, fiyatı olan {px.shape[1]} → öneri için en az '
               f'{EN_AZ_VARLIK} gerekir ({", ".join(sorted(sembol.values()))})', flush=True)
         return 'yetersiz_evren'                            # %40 sınırıyla %100'e ulaşılamaz
-    ayr = markowitz.maks_sharpe_ayrinti(px)
+    risk, test_cozuldu = (await db.execute(text(
+        'SELECT risk_profile, EXISTS (SELECT 1 FROM risk_assessments WHERE user_id = users.id) '
+        'FROM users WHERE id = :uid'), {'uid': p.user_id})).one()
+    katsayi = KATSAYI[risk]
+    ayr = markowitz.maks_sharpe_ayrinti(px, katsayi)
     w = ayr['w']
     w = w[w > 1e-6]
     if len(w) < EN_AZ_VARLIK or abs(float(w.sum()) - 1) > 1e-3:
@@ -107,27 +112,25 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
     w0, V = await mevcut_agirlik(db, p, gun)
     hepsi = set(w.index) | set(w0)
     fark = sum(abs(float(w.get(a, 0)) - w0.get(a, 0)) for a in hepsi)
-    if fark < BANT:
-        return 'degisiklik_yok'
-
     await db.execute(text("UPDATE recommendations SET status = 'expired' WHERE portfolio_id = :p AND status = 'pending'"),
                      {'p': p.id})
-    risk = await db.scalar(select(Kullanici.risk_profile).where(Kullanici.id == p.user_id))
     agirlik_s = {sembol[a]: float(v) for a, v in w.items() if v > 0}
     rid = await db.scalar(text(
         "INSERT INTO recommendations (portfolio_id, rec_date, model_version_id, risk_profile, confidence, explanation, "
         "agent_contrib, expected_cost_try) VALUES (:p, :d, :m, :r, 'medium', :e, CAST(:c AS jsonb), :k) RETURNING id"),
-        dict(p=p.id, d=gun, m=ids[kod], r=risk if risk in ('temkinli', 'dengeli', 'cesur') else 'dengeli',
-             e=aciklama(agirlik_s, max(0.0, 1 - float(w.sum()))),
-             c=json.dumps(dict(model=kod, fark=round(fark, 4), aciklama=markowitz.aciklama_verisi(ayr, sembol))),
+        dict(p=p.id, d=gun, m=ids[kod], r=risk,
+             e=aciklama(agirlik_s, max(0.0, 1 - float(w.sum())), risk),
+             c=json.dumps(dict(model=kod, fark=round(fark, 4), kucuk_degisiklik=fark < BANT, risk_katsayisi=katsayi,
+                               varsayilan_profil=not test_cozuldu, aciklama=markowitz.aciklama_verisi(ayr, sembol))),
              k=Decimal(str(round(fark * V * float(hesap.ORAN), 2)))))
     for a in hepsi:
         await db.execute(text(
             'INSERT INTO recommendation_weights (recommendation_id, asset_id, prev_weight, weight) VALUES (:r, :a, :p, :w)'),
             dict(r=rid, a=a, p=min(100.0, round(w0.get(a, 0) * 100, 2)), w=yuzde.get(a, 0.0)))
-    from app.bildirim.olustur import ekle
-    await ekle(db, p.id, 'rec_change', f'Yeni öneri: {p.name}',
-               f'Model portföyünün %{round(fark * 50)}\'ini yeniden dağıtmayı öneriyor. İncele, onayla ya da reddet.', f'/oneri/{p.id}')
+    if fark >= BANT:
+        from app.bildirim.olustur import ekle
+        await ekle(db, p.id, 'rec_change', f'Yeni öneri: {p.name}',
+                   f'Model portföyünün %{round(fark * 50)}\'ini yeniden dağıtmayı öneriyor. İncele, onayla ya da reddet.', f'/oneri/{p.id}')
     return 'uretildi'
 
 

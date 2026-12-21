@@ -16,12 +16,14 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 | İP4 | 4 | Backend (PostgreSQL, JWT, Swagger), CI, öz-denetimli ön-eğitim | ✅ |
 | İP5 | 5 | Arayüz ve CRUD, piyasa simülasyonu, Transformer-KAN ile PPO/SAC/TD3 | ✅ [rapor](docs/raporlar/ip5_6_raporu.md) |
 | İP6 | 6 | Maks-Sharpe öneri akışı, makro modülü, test değerlendirmesi, ablation ve hata analizi | ✅ Deneyler raporlandı. Haber modülü ek deneye ertelendi. [Rapor](docs/raporlar/ip5_6_raporu.md) |
-| İP7 | 7 | MVP ve açıklanabilirlik | 🟡 Sanal portföy ve öneri onay akışı mevcut. Risk profili entegrasyonu, güven seviyesi ve gerçek model açıklama görselleri açık. |
-| İP8 | 8 | Dağıtım ve izleme | 🟡 Docker Compose, günlük zamanlayıcı, sistem durumu ve model izleme mevcut. Canlı e-posta/SMS doğrulama sağlayıcısı açık. |
+| İP7 | 7 | MVP ve açıklanabilirlik | 🟡 Sanal portföy, günlük öneri, risk testi ve öneri onayı mevcut. Beş modelden hesaplanan güven seviyesi ve model açıklama görselleri açık. |
+| İP8 | 8 | Dağıtım ve izleme | 🟡 Docker Compose, günlük zamanlayıcı ve TLS üzerinden SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık. |
 | İP9 | 9 | Test, performans ve güvenlik | 🟡 Yük testi, Python testleri, mobil Jest ve TypeScript kontrolleri hazır. GitHub Actions doğrulaması, mobil uçtan uca test ve OWASP ZAP raporu açık. |
 | İP10 | 10 | Teslim | 🟡 Demo ve deney raporları mevcut. Canlı dağıtım ve kalan kabul kriterleri açık. |
 
-Demo, sanal portföyler için **aylık Maks-Sharpe önerileri** üretir. **SAC-TKAN** deneysel modeldir. 2023–2025 testinde iki bilimsel başarı hedefi de karşılanmadı. Uygulama kapsamı ve açık kabul kriterleri [ister durum tablosunda](docs/requirements/ister_durumu.md) izlenir.
+Demo, sanal portföyler için **günlük risk profilli Markowitz önerileri** üretir. Risk katsayısı yükseldikçe dağılım, Maks-Sharpe referansından minimum varyans dağılımına yaklaşır. 2023–2025 sonuçları önceki deney sürümlerine aittir ve iki bilimsel başarı hedefi karşılanmadı. Günlük risk profilli stratejinin ayrı backtest'i bekliyor. **SAC-TKAN** deneysel modeldir. [İster durum tablosu](docs/requirements/ister_durumu.md)
+
+Canlı doğrulama e-postası için `ORTAM=canli` ile birlikte [örnek ortamdaki](.env.example) `SMTP_*` alanlarını doldurun. Varsayılan bağlantı 587 üzerinden STARTTLS kullanır. SMTP sağlayıcısı 465 üzerinden örtük TLS kullanıyorsa `SMTP_IMPLICIT_TLS=true` ve `SMTP_PORT=465` ayarlanır.
 
 ## Nicel hedefler
 

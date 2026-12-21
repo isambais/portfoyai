@@ -8,8 +8,8 @@
 
 | Tür | ✅ uygulandı | 🟡 kısmen | 🟨 arayüzde | ⏸ ertelendi | ⚪ başlanmadı | Toplam |
 |---|---|---|---|---|---|---|
-| FR | 38 | 6 | 56 | 2 | 34 | 136 |
-| NFR | 33 | 8 | 6 | 0 | 17 | 64 |
+| FR | 38 | 8 | 54 | 2 | 34 | 136 |
+| NFR | 32 | 9 | 6 | 0 | 17 | 64 |
 
 ## Fonksiyonel isterler
 
@@ -17,22 +17,22 @@
 |---|---|---|---|---|
 | FR-001 | Sistem, kullanıcının ad, e-posta, telefon numarası ve şifreyle kayıt olmasını sağlamalıdır. | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_guvenlik.py` +1 |
 | FR-002 | Şifre en az 8 karakter olmalı, en az bir harf ve bir rakam içermelidir. | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_guvenlik.py` +1 |
-| FR-003 | Sistem, kayıt sırasında e-posta adresine 6 haneli bir doğrulama kodu göndermeli; kod doğrulanmadan hesap ak… | 🔴 M | 🟡 kısmen | Doğrulama akışı geliştirme ve testte çalışıyor. Canlı e-posta sağlayıcısı açık. |
+| FR-003 | Sistem, kayıt sırasında e-posta adresine 6 haneli bir doğrulama kodu göndermeli; kod doğrulanmadan hesap ak… | 🔴 M | 🟡 kısmen | SMTP üzerinden e-posta gönderimi uygulanmış ve taklit sunucuyla test edilmiş. Gerçek sağlayıcıyla canlı doğrulama açık. |
 | FR-004 | Sistem, kayıt sırasında telefon numarasına SMS ile 6 haneli bir doğrulama kodu göndermelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-005 | Sistem, KVKK aydınlatma metni ve "yatırım tavsiyesi değildir" onayı verilmeden kaydı tamamlamamalıdır. | 🔴 M | ✅ uygulandı | `kimlik.py`, `test_kimlik.py` |
 | FR-006 | Kullanıcı, e-posta + şifre veya telefon + şifre ile giriş yapabilmelidir. | 🔴 M | ✅ uygulandı | `kimlik.py`, `test_kimlik.py` |
-| FR-007 | Şifre doğrulandıktan sonra sistem, girişte kullanılan kanala (e-posta ise e-postaya, telefon ise SMS'e) tek… | 🔴 M | 🟡 kısmen | İkinci adım kodu geliştirme ve testte üretiliyor. Canlı e-posta/SMS gönderimi açık. |
+| FR-007 | Şifre doğrulandıktan sonra sistem, girişte kullanılan kanala (e-posta ise e-postaya, telefon ise SMS'e) tek… | 🔴 M | 🟡 kısmen | TLS üzerinden SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık. |
 | FR-008 | Doğrulama kodları 5 dakika geçerli ve tek kullanımlık olmalıdır; "Kodu tekrar gönder" 60 saniyede bir kulla… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
 | FR-009 | Hatalı şifre veya kodla yapılan giriş reddedilmeli; hangi bilginin yanlış olduğu belirtilmemeli ve 5 hatalı… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
 | FR-010 | Erişim token'ının süresi dolduğunda kullanıcı tekrar giriş yapmaya yönlendirilmelidir. | 🔴 M | ✅ uygulandı | `bagimliliklar.py`, `kimlik.py`, `guvenlik.py` +2 |
-| FR-011 | Sistem, şifresini unutan kullanıcıya seçtiği kanaldan (e-posta veya SMS) bir sıfırlama kodu göndermelidir. | 🟡 S | 🟡 kısmen | Şifre sıfırlama akışı mevcut. Canlı e-posta/SMS gönderimi açık. |
+| FR-011 | Sistem, şifresini unutan kullanıcıya seçtiği kanaldan (e-posta veya SMS) bir sıfırlama kodu göndermelidir. | 🟡 S | 🟡 kısmen | Şifre sıfırlama ve SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık. |
 | FR-012 | Kullanıcı, kişisel verilerinin tamamını JSON dosyası olarak indirebilmelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-013 | Kullanıcı hesabını silebilmeli; silme işleminde tüm kişisel verileri kalıcı olarak silinmelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-014 | Kullanıcı uygulama dilini (Türkçe / İngilizce / Arapça) ve temasını (aydınlık / karanlık) seçebilmelidir. | ⚪ C | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-138 | Kod ile yapılan ilk girişten sonra kullanıcı 6 haneli bir uygulama PIN'i belirlemeli; uygulama her açılışta… | 🔴 M | ✅ uygulandı | `kimlik.py`, `test_kimlik.py` |
-| FR-015 | Sistem, 6 soruluk bir risk profili testi sunmalı ve cevaplara göre kullanıcıyı temkinli, dengeli veya cesur… | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
+| FR-015 | Sistem, 6 soruluk bir risk profili testi sunmalı ve cevaplara göre kullanıcıyı temkinli, dengeli veya cesur… | 🔴 M | 🟡 kısmen | Altı yanıt mobilde tamamlanıyor. API puanı ve profili hesaplayıp veritabanına kaydediyor. Cihaz kabul testi açık. |
 | FR-016 | Risk profili, modelin öneri üretirken kullandığı risk katsayısını (λ) belirlemelidir. | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
-| FR-017 | Risk profili testi tamamlanmamışsa sistem varsayılan olarak "dengeli" profili kullanmalı ve kullanıcıya tes… | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
+| FR-017 | Risk profili testi tamamlanmamışsa sistem varsayılan olarak "dengeli" profili kullanmalı ve kullanıcıya tes… | 🔴 M | 🟡 kısmen | İlk öneri Dengeli profille hesaplanıyor ve öneri ekranında risk testi bağlantısı çıkıyor. Cihaz kabul testi açık. |
 | FR-018 | Kullanıcı testi istediği zaman tekrar çözebilmeli; yeni profil bir sonraki öneriden itibaren geçerli olmalı… | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-019 | Kullanıcı ad, hedef tutar, hedef tarihi ve mevcut birikim girerek birden fazla finansal hedef oluşturabilme… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-020 | Sistem, her hedef için gereken aylık birikimi ve enflasyona göre hedefin gelecekteki maliyetini hesaplamalı… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
@@ -71,7 +71,7 @@
 | FR-127 | Kullanıcı öneriyi uygulamadan önce her varlığın ağırlığını kaydırıcıyla değiştirebilmelidir. Ağırlık toplam… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-128 | Düzenleme sırasında portföyün tahmini volatilitesi, işlem maliyeti ve modelin önerisinden uzaklığı canlı ol… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-129 | Kullanıcı sanal portföyde öneriden bağımsız al / sat işlemi yapabilmelidir; işlem t+1 kuralı ve maliyet hes… | 🟡 S | ✅ uygulandı | `emirler.py`, `__init__.py`, `gerceklestir.py` +2 |
-| FR-053 | Sistem her portföy için günlük önerilen ağırlıkları göstermelidir; ağırlıkların toplamı %100 olmalı ve tek… | 🔴 M | 🟡 kısmen | Uygulama ağırlıkları gösteriyor. Varsayılan Maks-Sharpe önerisi günlük yerine aylık üretiliyor. |
+| FR-053 | Sistem her portföy için günlük önerilen ağırlıkları göstermelidir; ağırlıkların toplamı %100 olmalı ve tek… | 🔴 M | 🟡 kısmen | Her işlem günü için ağırlık önerisi üretiliyor. FR-053 ağırlık limitleri backend testinde doğrulanıyor. Cihaz kabul testi açık. |
 | FR-054 | Her öneriyle birlikte bir güven seviyesi (Yüksek / Orta / Düşük) gösterilmelidir. Güven seviyesi, farklı se… | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-055 | Güven seviyesi "Düşük" olduğunda kullanıcıya "Model bu öneride kararsız" uyarısı gösterilmelidir. | 🔴 M | ⚪ başlanmadı |  |
 | FR-056 | Her öneride, bir önceki güne göre ağırlık değişimleri (▲ / ▼) gösterilmelidir. | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
@@ -169,7 +169,7 @@
 | NFR-011 | Erişim token'ları kısa ömürlü olmalı ve telefonda güvenli alanda saklanmalıdır. | Erişim token'ı 15 dakika, yenileme token'ı 7 gün geçerlidir; token'lar Expo SecureStore'da tutulur. | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_guvenlik_api.py` +1 |
 | NFR-012 | Her API isteğinde kimlik ve yetki kontrol edilmelidir (rol tabanlı yetkilendirme). | Bir kullanıcı başka bir kullanıcının portföyüne erişmeye çalıştığında 403 hatası alır. | ✅ uygulandı | `bagimliliklar.py`, `emirler.py`, `portfoyler.py` +3 |
 | NFR-013 | API, kötüye kullanıma karşı istek sınırı uygulamalıdır. | Bir IP adresinden dakikada 100'den fazla istek gelirse 429 hatası döner; giriş ve kod gönderme uç noktalarında sınır dakikada 5'tir. | ✅ uygulandı | `ayarlar.py`, `sinir.py`, `main.py` +1 |
-| NFR-014 | Sistem, yaygın web saldırılarına (SQL injection, XSS) karşı korunmalıdır. | Tüm veritabanı sorguları ORM / parametreli sorgu ile yapılır; OWASP ZAP taramasında yüksek seviyeli açık bulunmaz. | ✅ uygulandı | Tüm sorgular ORM ya da parametreli `text()`; dize birleştirmeli SQL yok |
+| NFR-014 | Sistem, yaygın web saldırılarına (SQL injection, XSS) karşı korunmalıdır. | Tüm veritabanı sorguları ORM / parametreli sorgu ile yapılır; OWASP ZAP taramasında yüksek seviyeli açık bulunmaz. | 🟡 kısmen | Uygulama sorgularında ORM ve parametreli SQL kullanılıyor. OWASP ZAP raporu açık. |
 | NFR-015 | API anahtarları ve şifreler kod deposunda bulunmamalıdır. | Gizli bilgiler `.env` dosyasında tutulur ve `.gitignore`'dadır; repoda gizli anahtar taraması (gitleaks) temiz çıkar. | ✅ uygulandı | Gizli bilgiler yalnız `.env` (gitignore); EVDS anahtarı ekrana basılmaz |
 | NFR-016 | Sistem yalnızca gerekli kişisel verileri toplamalıdır (veri minimizasyonu). | Kayıtta yalnızca ad, e-posta, telefon ve şifre istenir; TC kimlik no, adres veya banka bilgisi istenmez. | ✅ uygulandı | `ayarlar.py` |
 | NFR-017 | E-posta ve telefon numarası veritabanında şifrelenmiş olarak saklanmalıdır. | Veritabanı doğrudan okunduğunda bu alanlar okunamaz durumdadır (AES-256). | ✅ uygulandı | `ayarlar.py`, `guvenlik.py`, `test_guvenlik.py` +1 |
@@ -187,7 +187,7 @@
 | NFR-029 | Tüm backtest ve simülasyonlarda gerçekçi işlem maliyetleri uygulanmalıdır: komisyon (%0,2), kayma (%0,05–0,… | Maliyetsiz ve maliyetli backtest sonuçları raporda ayrı ayrı gösterilir; maliyetli sonuç her zaman daha düşüktür. | ✅ uygulandı | `hesap.py`, `07_bolme.ipynb`, `09_ppo_basit.ipynb` +2 |
 | NFR-030 | Veri zaman sırasına göre bölünmelidir: eğitim (2011–2020), doğrulama (2021–2022), test (2023–2025). Test se… | Test seti ayrı bir dosyada tutulur, özeti (hash) proje başında kaydedilir ve her erişim loglanır. | ✅ uygulandı | `04_bist30.ipynb`, `07_bolme.ipynb`, `09_ppo_basit.ipynb` +6 |
 | NFR-031 | Modeller sınıflandırma doğruluğu (accuracy) ile değil, risk ayarlı yatırım performansıyla değerlendirilmeli… | Deney raporundaki her model için bu metriklerin tamamı reel TL ve USD olarak yer alır. | ✅ uygulandı | Değerlendirme USD/reel TL Sharpe, Sortino, maks. düşüş ile (`motor.py`, defter 15) |
-| NFR-032 | Her model en az 1/N, XU100 al-tut ve Markowitz ile karşılaştırılmalıdır. Doğrulama setinde en az bir baseli… | Yayın öncesi otomatik kontrol, koşulu sağlamayan modeli reddeder. | 🟡 kısmen | Yayın kapısı uygulandı: varsayılan Maks-Sharpe, RL deneysel |
+| NFR-032 | Her model en az 1/N, XU100 al-tut ve Markowitz ile karşılaştırılmalıdır. Doğrulama setinde en az bir baseli… | Yayın öncesi otomatik kontrol, koşulu sağlamayan modeli reddeder. | 🟡 kısmen | RL deneysel. Varsayılan günlük risk profilli Markowitz sürümünün ayrı backtest ve yayın eşiği değerlendirmesi açık. |
 | NFR-033 | Her model yapılandırması en az 5 farklı seed ile eğitilmeli ve sonuçlar ortalama ± standart sapma olarak ra… | Deney tablosundaki her değer "ortalama ± std" formatındadır. | ✅ uygulandı | `09_ppo_basit.ipynb` |
 | NFR-034 | Model karşılaştırmalarının anlamlılığı bootstrap testi (10.000 örnek) ve çoklu deney etkisine karşı Deflate… | Her ana karşılaştırmanın yanında p-değeri ve DSR değeri raporlanır. | ✅ uygulandı | `13_teshis.ipynb`, `14_transformer_kan.ipynb` |
 | NFR-035 | Değerlendirme walk-forward yöntemiyle yapılmalıdır: model geçmiş veriyle eğitilip sonraki dönemde test edil… | Raporda en az 3 walk-forward penceresinin sonuçları ayrı ayrı gösterilir. | 🟡 kısmen | Zaman sıralı tek bölme (eğitim/doğrulama/test); kayan pencereli walk-forward yapılmadı |

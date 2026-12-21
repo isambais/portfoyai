@@ -1,7 +1,7 @@
 """Canlı model izleme (İP8): 2026-01-01'den bugüne, hiçbir modelin görmediği veriyle günlük güncellenen karşılaştırma.
 
-Test dönemi (2023–2025) bir kez harcandı; 2026 verisi tamamen yeni bir örneklem dışı dönemdir. Burada uygulamadaki model
-(Markowitz maks-Sharpe) ile 1/N ve XU100 al-tut, aynı kurallarla (ayın ilk işlem günü karar, ertesi gün kapanışında işlem,
+Test dönemi (2023–2025) bir kez harcandı; 2026 verisi tamamen yeni bir örneklem dışı dönemdir. Markowitz maks-Sharpe
+referansı, 1/N ve XU100 al-tut aynı kurallarla (ayın ilk işlem günü karar, ertesi gün kapanışında işlem,
 %0,25 maliyet, tek varlık ≤ %40) karşılaştırılır. Evren: işlem gören bütün varlıklar (BIST 30 üyelik geçmişi canlıda yok).
 Sonuç data/canli_izleme.json'a yazılır; API (/api/v1/sistem/model-izleme) bu dosyayı okur.
 
@@ -90,7 +90,7 @@ async def hesapla(db) -> dict:
         sec = uygun(t)
         return pd.Series(1 / len(sec), index=sec).reindex(px.columns, fill_value=0.0).to_numpy()
 
-    seriler = {'Markowitz maks-Sharpe (uygulamadaki model)': backtest(px, ms, gunler),
+    seriler = {'Markowitz maks-Sharpe (referans)': backtest(px, ms, gunler),
                '1/N (eşit ağırlık)': backtest(px, esit, gunler)}
     if 'XU100' in px:
         x = px.loc[gunler, 'XU100']

@@ -480,11 +480,6 @@ export const mockRiskProfiles: Record<RiskProfile, { lambda: number; vol: number
   Cesur: { lambda: 1.5, vol: 22, desc: 'Uzun vadede yüksek getiri hedefliyorsun. Kısa vadeli düşüşleri göze alırsın.', alloc: { hisse: 65, altin: 15, doviz: 10, mevduat: 10 } },
 };
 
-// FR-018: profil değişiklikleri tarihiyle saklanır
-export const mockRiskHistory: { date: string; profile: RiskProfile; note: string }[] = [
-  { date: '01.11.2026', profile: 'Dengeli', note: 'Varsayılan (test çözülmedi)' },
-];
-
 // ── Raporlarım (FR-051 / FR-052 / FR-117) ────────────────────────────────
 // ret: portföyün aylık getirisi (%), bist ve infl: aynı ayın BIST 100 ve enflasyonu (%)
 export const mockMonthlyReports: {

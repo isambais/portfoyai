@@ -1,15 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useId, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useId, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { hataMetni } from '@/api/istemci';
+import { kimlikApi, type RiskDurumu, type RiskProfilKodu } from '@/api/kimlik';
 import { GradientBg } from '@/components/gradient-bg';
+import { Notice } from '@/components/notice';
 import { ScreenHeader } from '@/components/screen-header';
-import { mockRiskHistory, mockRiskProfiles, mockRiskQuestions, mockUser, type RiskProfile, riskProfileOf } from '@/data/mock';
+import { mockRiskProfiles, mockRiskQuestions, type RiskProfile, riskProfileOf } from '@/data/mock';
 import { colors, radius, spacing, typography } from '@/theme';
 
 const PROFILES: RiskProfile[] = ['Temkinli', 'Dengeli', 'Cesur'];
+const PROFIL_ADI: Record<RiskProfilKodu, RiskProfile> = { temkinli: 'Temkinli', dengeli: 'Dengeli', cesur: 'Cesur' };
+type Gecmis = { date: string; profile: RiskProfile; note: string }[];
 const P_COLOR: Record<RiskProfile, string> = { Temkinli: colors.chart[2], Dengeli: colors.chart[0], Cesur: colors.chart[1] };
 const P_ICON = { Temkinli: 'shield-checkmark', Dengeli: 'pie-chart', Cesur: 'rocket' } as const;
 const ALLOC = [
@@ -24,12 +29,27 @@ type Mode = 'summary' | 'quiz' | 'result';
 // UC-07 · FR-015 / FR-016 / FR-017 / FR-018
 export default function RiskScreen() {
   const [mode, setMode] = useState<Mode>('summary');
-  const [profile, setProfile] = useState<RiskProfile>(mockUser.riskProfile as RiskProfile);
-  const [done, setDone] = useState(mockUser.riskTestCompleted);
-  const [preview, setPreview] = useState<RiskProfile>(profile);
+  const [durum, setDurum] = useState<RiskDurumu | null>(null);
+  const [preview, setPreview] = useState<RiskProfile | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [deneme, setDeneme] = useState(0);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>(Array(mockRiskQuestions.length).fill(null));
-  const [history, setHistory] = useState(mockRiskHistory);
+  useEffect(() => {
+    let aktif = true;
+    kimlikApi.riskProfili().then(
+      (d) => { if (aktif) setDurum(d); },
+      (e) => { if (aktif) setHata(hataMetni(e)); },
+    );
+    return () => { aktif = false; };
+  }, [deneme]);
+  const profile = durum ? PROFIL_ADI[durum.profil] : 'Dengeli';
+  const history = (durum?.gecmis ?? []).map((h) => ({
+    date: new Date(h.tarih).toLocaleDateString('tr-TR'),
+    profile: PROFIL_ADI[h.profil],
+    note: `Test çözüldü (${h.puan} puan)`,
+  }));
 
   const score = answers.reduce<number>((s, a, i) => s + (a === null ? 0 : mockRiskQuestions[i].options[a].points), 0);
   const result = riskProfileOf(score);
@@ -39,17 +59,20 @@ export default function RiskScreen() {
     setStep(0);
     setMode('quiz');
   };
-  const save = () => {
-    // FR-018: yeni profil bir sonraki öneriden itibaren geçerli, tarihiyle kaydedilir
-    mockUser.riskProfile = result;
-    mockUser.riskTestCompleted = true;
-    const entry = { date: '08.11.2026', profile: result, note: `Test çözüldü (${score} puan)` };
-    mockRiskHistory.unshift(entry);
-    setHistory([...mockRiskHistory]);
-    setProfile(result);
-    setPreview(result);
-    setDone(true);
-    setMode('summary');
+  const save = async () => {
+    if (kaydediliyor || answers.some((answer) => answer === null)) return;
+    setHata(null);
+    setKaydediliyor(true);
+    try {
+      const d = await kimlikApi.riskKaydet(answers.map((a, i) => mockRiskQuestions[i].options[a!].points));
+      setDurum(d);
+      setPreview(null);
+      setMode('summary');
+    } catch (e) {
+      setHata(hataMetni(e));
+    } finally {
+      setKaydediliyor(false);
+    }
   };
 
   return (
@@ -58,8 +81,15 @@ export default function RiskScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content}>
           <ScreenHeader title={mode === 'quiz' ? 'Risk testi' : 'Risk profilim'} />
-          {mode === 'summary' && (
-            <Summary profile={profile} done={done} preview={preview} setPreview={setPreview} history={history} onStart={startQuiz} />
+          {hata && <Notice variant="danger" message={hata} />}
+          {!durum && !hata && <ActivityIndicator />}
+          {!durum && hata && (
+            <Pressable style={styles.nextBtn} onPress={() => { setHata(null); setDeneme(deneme + 1); }}>
+              <Text style={styles.nextText}>YENİDEN DENE</Text>
+            </Pressable>
+          )}
+          {durum && mode === 'summary' && (
+            <Summary profile={profile} done={history.length > 0} preview={preview ?? profile} setPreview={setPreview} history={history} onStart={startQuiz} />
           )}
           {mode === 'quiz' && (
             <Quiz
@@ -74,7 +104,7 @@ export default function RiskScreen() {
               onNext={() => (step === mockRiskQuestions.length - 1 ? setMode('result') : setStep(step + 1))}
             />
           )}
-          {mode === 'result' && <Result result={result} score={score} previous={profile} onSave={save} onRetry={startQuiz} />}
+          {mode === 'result' && <Result result={result} score={score} previous={profile} onSave={save} onRetry={startQuiz} saving={kaydediliyor} />}
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -132,7 +162,7 @@ function Summary({
   done: boolean;
   preview: RiskProfile;
   setPreview: (p: RiskProfile) => void;
-  history: typeof mockRiskHistory;
+  history: Gecmis;
   onStart: () => void;
 }) {
   const pv = mockRiskProfiles[preview];
@@ -270,7 +300,7 @@ function Quiz({
 }
 
 // ── Sonuç ──────────────────────────────────────────────────────────────
-function Result({ result, score, previous, onSave, onRetry }: { result: RiskProfile; score: number; previous: RiskProfile; onSave: () => void; onRetry: () => void }) {
+function Result({ result, score, previous, onSave, onRetry, saving }: { result: RiskProfile; score: number; previous: RiskProfile; onSave: () => void; onRetry: () => void; saving: boolean }) {
   return (
     <>
       <ProfileHero p={result} over={`SONUCUN · ${score} / 18 PUAN`}>
@@ -283,11 +313,11 @@ function Result({ result, score, previous, onSave, onRetry }: { result: RiskProf
           </View>
         )}
       </ProfileHero>
-      <Pressable style={styles.nextBtn} onPress={onSave}>
+      <Pressable style={[styles.nextBtn, saving && styles.disabled]} onPress={onSave} disabled={saving}>
         <Ionicons name="checkmark" size={18} color={colors.text.inverse} />
-        <Text style={styles.nextText}>PROFİLİMİ KAYDET</Text>
+        <Text style={styles.nextText}>{saving ? 'KAYDEDİLİYOR' : 'PROFİLİMİ KAYDET'}</Text>
       </Pressable>
-      <Pressable style={styles.retry} onPress={onRetry}>
+      <Pressable style={styles.retry} onPress={onRetry} disabled={saving}>
         <Text style={styles.link}>Cevaplarımı değiştir</Text>
       </Pressable>
     </>

@@ -43,7 +43,7 @@ def getiriler(px: pd.DataFrame) -> pd.DataFrame:
     return g.loc[:, g.std() > 1e-12]
 
 
-def maks_sharpe_ayrinti(px: pd.DataFrame) -> dict:
+def maks_sharpe_ayrinti(px: pd.DataFrame, risk_katsayisi: float | None = None) -> dict:
     """Ağırlıklar + açıklama için yıllık beklenen getiri, oynaklık, risk katkısı ve korelasyon."""
     from scipy.optimize import minimize
     from sklearn.covariance import LedoitWolf
@@ -57,14 +57,25 @@ def maks_sharpe_ayrinti(px: pd.DataFrame) -> dict:
     S = LedoitWolf().fit(g.values).covariance_ * 252
     mu = g.mean().values * 252
     yontem = 'optimizasyon'
+    sinirlar = [(0, 0.399)] * n
+    toplam_bir = [{'type': 'eq', 'fun': lambda w: w.sum() - 1}]
     try:
         res = minimize(lambda w: -(w @ mu) / np.sqrt(w @ S @ w), np.full(n, 1 / n), method='SLSQP',
-                       bounds=[(0, 0.399)] * n, constraints=[{'type': 'eq', 'fun': lambda w: w.sum() - 1}])
+                       bounds=sinirlar, constraints=toplam_bir)
         w = np.clip(res.x, 0, None)
         if not res.success or not np.isfinite(w).all() or w.sum() <= 0:
             raise ValueError(res.message)
     except Exception:                                       # noqa: BLE001 — yakınsamadı: güvenli seçenek
         w, yontem = np.full(n, 1 / n), 'esit_yakinsamadi'
+    if risk_katsayisi is not None:
+        dusuk_risk = minimize(lambda x: x @ S @ x, np.full(n, 1 / n), jac=lambda x: 2 * S @ x,
+                               method='SLSQP', bounds=sinirlar, constraints=toplam_bir,
+                               options={'ftol': 1e-12})
+        if dusuk_risk.success and np.isfinite(dusuk_risk.x).all():
+            pay = risk_katsayisi / (1 + risk_katsayisi)
+            w = (1 - pay) * w + pay * dusuk_risk.x
+        else:
+            yontem = 'risk_yakinsamadi'
     w = pd.Series(sinirla(w / w.sum()), index=g.columns)
     return dict(w=w, yontem=yontem, g=g, mu=pd.Series(mu, index=g.columns), S=pd.DataFrame(S, index=g.columns, columns=g.columns))
 

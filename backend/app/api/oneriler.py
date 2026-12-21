@@ -29,7 +29,7 @@ HAZIR = {'maks_sharpe': True, 'sac_tkan': False}       # SAC-TKAN canlı çıkar
 class ModelBilgisi(BaseModel):
     kod: str
     ad: str
-    yayinda: bool              # NFR-032 yayın kapısını geçti mi
+    yayinda: bool              # Serviste etkin sürüm. Deney sonuçları ayrıca verilir.
     hazir: bool                # uygulamada öneri üretebiliyor mu
     dogrulama_usd_sharpe: float | None
     not_: str | None = Field(None, alias='not')
@@ -57,6 +57,8 @@ class Oneri(BaseModel):
     karar: datetime | None
     gerceklesme_gunu: date | None
     ayrinti: dict | None = None    # açıklama verisi: varlık getiri/oynaklık/risk katkısı, korelasyonlar (FR-043, FR-057)
+    varsayilan_profil: bool = False
+    kucuk_degisiklik: bool = False
 
 
 class RetIstegi(BaseModel):
@@ -70,26 +72,33 @@ class ModelIstegi(BaseModel):
 
 def _model_bilgisi(kod: str) -> ModelBilgisi:
     semver, durum, ad, _, olcu = modeller.MODELLER[kod]
+    not_ = olcu.get('durum') if durum == 'live' else 'Deneysel: doğrulamada klasik modelleri geçemedi (NFR-032).'
     return ModelBilgisi(kod=kod, ad=ad, yayinda=durum == 'live', hazir=HAZIR[kod],
-                        dogrulama_usd_sharpe=olcu.get('dogrulama_usd_sharpe'),
-                        **{'not': None if durum == 'live' else 'Deneysel: doğrulamada klasik modelleri geçemedi (NFR-032).'})
+                        dogrulama_usd_sharpe=olcu.get('dogrulama_usd_sharpe'), not_=not_)
 
 
 async def _oneri(db, rid) -> Oneri:
     r = (await db.execute(text(
         'SELECT r.id, r.rec_date, r.status, r.explanation, r.expected_cost_try, r.decided_at, m.config->>\'kod\' AS kod, '
-        "r.agent_contrib->'aciklama' AS ayrinti, "
+        "r.agent_contrib->'aciklama' AS ayrinti, r.agent_contrib->'varsayilan_profil' AS varsayilan_profil, "
+        "r.agent_contrib->'kucuk_degisiklik' AS kucuk_degisiklik, "
+        "m.config->>'ad' AS model_adi, m.metrics->>'dogrulama_usd_sharpe' AS model_sharpe, "
         '(SELECT executed_on FROM rebalances b WHERE b.recommendation_id = r.id LIMIT 1) AS gun '
         'FROM recommendations r JOIN model_versions m ON m.id = r.model_version_id WHERE r.id = :r'), {'r': rid})).first()
     w = (await db.execute(text(
         'SELECT a.symbol, a.name, w.prev_weight, w.weight FROM recommendation_weights w JOIN assets a ON a.id = w.asset_id '
         'WHERE w.recommendation_id = :r ORDER BY w.weight DESC, a.symbol'), {'r': rid})).all()
     ag = [OneriAgirligi(varlik=s, ad=n, onceki=float(p), oneri=float(x)) for s, n, p, x in w]
-    return Oneri(id=r.id, tarih=r.rec_date, durum=DURUM[r.status], model=_model_bilgisi(r.kod or 'maks_sharpe'),
+    model = _model_bilgisi(r.kod or 'maks_sharpe')
+    if r.model_adi:
+        model.ad = r.model_adi
+        model.dogrulama_usd_sharpe = float(r.model_sharpe) if r.model_sharpe is not None else None
+    return Oneri(id=r.id, tarih=r.rec_date, durum=DURUM[r.status], model=model,
                  aciklama=r.explanation, tahmini_maliyet=r.expected_cost_try, agirliklar=ag,
                  nakit_onceki=round(max(0.0, 100 - sum(x.onceki for x in ag)), 2),
                  nakit_oneri=round(max(0.0, 100 - sum(x.oneri for x in ag)), 2), karar=r.decided_at, gerceklesme_gunu=r.gun,
-                 ayrinti=r.ayrinti)
+                 ayrinti=r.ayrinti, varsayilan_profil=r.varsayilan_profil is True,
+                 kucuk_degisiklik=r.kucuk_degisiklik is True)
 
 
 async def _kendi_onerisi(db, p, rid):

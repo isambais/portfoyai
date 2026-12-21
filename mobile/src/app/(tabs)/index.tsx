@@ -297,12 +297,6 @@ export default function HomeScreen() {
           <View style={styles.grid}>
             {SHORTCUTS.map((sc) => (
               <Pressable key={sc.label} style={styles.tile} onPress={() => router.navigate(sc.href as never)}>
-                {/* FR-017: test çözülmediyse hatırlatma artık kısayolun üstünde küçük bir rozet */}
-                {sc.href === '/risk' && !mockUser.riskTestCompleted && (
-                  <View style={styles.tileBadge}>
-                    <Text style={styles.tileBadgeText}>Çöz</Text>
-                  </View>
-                )}
                 <Ionicons name={sc.icon} size={22} color={colors.accent.default} />
                 <Text style={styles.tileText} numberOfLines={2}>
                   {sc.label}
@@ -577,8 +571,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  tileBadge: { position: 'absolute', top: 6, right: 6, backgroundColor: colors.negative.icon, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  tileBadgeText: { fontSize: 9, fontWeight: '800', color: '#FFFFFF' },
   tileText: { ...typography.caption, fontWeight: '600', color: colors.text.primary, textAlign: 'center' },
 
   lessonCard: {

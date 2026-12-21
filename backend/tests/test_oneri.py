@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.ayarlar import ayarlar
-from app.oneri.markowitz import maks_sharpe, sinirla
+from app.oneri.markowitz import aciklama_verisi, maks_sharpe, maks_sharpe_ayrinti, sinirla
 from app.oneri.uret import hepsini_uret, yuzdeye
 from app.oneri.uygula import onaylilari_uygula
 from conftest import sorgu
@@ -27,6 +27,20 @@ def test_maks_sharpe_kurallari():
     w2 = maks_sharpe(px[['A', 'B']])                                     # 3'ten az → 1/N, sonra %40 sınırı
     assert list(w2.round(6)) == [0.4, 0.4]
     assert sinirla([0.7, 0.2, 0.1]).max() == pytest.approx(0.4)
+
+
+def test_temkinli_profil_daha_dusuk_oynaklik():
+    rng = np.random.default_rng(17)
+    px = pd.DataFrame(100 * np.exp(np.cumsum(
+        rng.normal([0.003, 0.0004, 0.0002, 0.0002], [0.045, 0.014, 0.009, 0.006], (300, 4)), axis=0)),
+        columns=['A', 'B', 'C', 'D'])
+    semboller = dict(zip(px.columns, px.columns))
+    cesur, dengeli, temkinli = [maks_sharpe_ayrinti(px, katsayi) for katsayi in (1.5, 4, 8)]
+    oynaklik = [aciklama_verisi(a, semboller)['portfoy']['oynaklik'] for a in (cesur, dengeli, temkinli)]
+    assert oynaklik[0] > oynaklik[1] > oynaklik[2]
+    for a in (cesur, dengeli, temkinli):
+        assert a['w'].sum() == pytest.approx(1)
+        assert a['w'].between(0, 0.4).all()
 
 
 def calistir(f):
@@ -66,11 +80,12 @@ def test_uret_onayla_ertesi_gun_uygula(istemci, ali, portfoy3):
     son = gecmis_fiyatlar()
     s = calistir(hepsini_uret)
     assert s.get('uretildi') == 1, s
-    assert calistir(hepsini_uret).get('bu_ay_var') == 1                 # ayda bir
+    assert calistir(hepsini_uret).get('bugun_var') == 1
     o = istemci.get(f'{PF}/{portfoy3}/oneri', headers=ali).json()
     assert o['durum'] == 'bekliyor' and o['model']['kod'] == 'maks_sharpe' and o['model']['yayinda']
     assert all(w['oneri'] <= 40 for w in o['agirliklar']) and o['nakit_onceki'] == 100
     assert 'yatırım tavsiyesi değildir' in o['aciklama']
+    assert o['varsayilan_profil'] is True
 
     r = istemci.post(f"{PF}/{portfoy3}/oneri/{o['id']}/uygula", headers=ali)
     assert r.status_code == 200 and r.json()['durum'] == 'onaylandı'
@@ -88,6 +103,34 @@ def test_uret_onayla_ertesi_gun_uygula(istemci, ali, portfoy3):
     g = istemci.get(f'{PF}/{portfoy3}/islemler', headers=ali).json()
     assert g[0]['tur'] == 'öneri' and g[0]['gun'] == str(G1) and len(g[0]['islemler']) >= 1
     assert istemci.get(f'{PF}/{portfoy3}/oneri', headers=ali).json()['gerceklesme_gunu'] == str(G1)
+
+
+@pytest.mark.db
+def test_risk_gecmisi_ve_oneri_profili(istemci, ali, portfoy3):
+    yol = '/api/v1/auth/risk-profili'
+    assert istemci.get(yol).status_code == 401
+    assert istemci.get(yol, headers=ali).json() == {'profil': 'dengeli', 'gecmis': []}
+    assert istemci.post(yol, headers=ali, json={'cevaplar': [1] * 5}).status_code == 422
+    d = istemci.post(yol, headers=ali, json={'cevaplar': [1] * 6}).json()
+    assert d['profil'] == 'temkinli' and d['gecmis'][0]['puan'] == 6
+    # Kullanıcı fikstürü önerileri temizler, model kayıtları oturum boyunca kalır.
+    sorgu("DELETE FROM model_versions WHERE semver IN ('v1.0', 'v1.1') AND config->>'kod' = 'maks_sharpe'")
+    sorgu("""INSERT INTO model_versions (semver, mlflow_run_id, artifact_uri, config, metrics, trained_at, data_until, status)
+             VALUES ('v1.0', 'yerel', 'proje:maks_sharpe', '{"kod":"maks_sharpe"}', '{}', now(), CURRENT_DATE, 'live')""")
+    gecmis_fiyatlar()
+    assert calistir(hepsini_uret).get('uretildi') == 1
+    assert sorgu("SELECT status FROM model_versions WHERE semver = 'v1.0'") == 'retired'
+    o = istemci.get(f'{PF}/{portfoy3}/oneri', headers=ali).json()
+    assert o['varsayilan_profil'] is False and 'temkinli' in o['aciklama']
+    d = istemci.post(yol, headers=ali, json={'cevaplar': [3] * 6}).json()
+    assert [g['profil'] for g in d['gecmis']] == ['cesur', 'temkinli']
+    assert istemci.get(f'{PF}/{portfoy3}/oneri', headers=ali).json() == o
+    fiyat('XU100', G1, 102)
+    assert calistir(hepsini_uret).get('uretildi') == 1
+    yeni = istemci.get(f'{PF}/{portfoy3}/oneri', headers=ali).json()
+    assert yeni['id'] != o['id'] and yeni['tarih'] == str(G1) and 'cesur' in yeni['aciklama']
+    onceki = istemci.get(f'{PF}/{portfoy3}/oneriler', headers=ali).json()[1]
+    assert onceki['durum'] == 'süresi doldu' and onceki['agirliklar'] == o['agirliklar']
 
 
 @pytest.mark.db

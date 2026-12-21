@@ -15,7 +15,7 @@ def test_canli_izleme_hesaplar(istemci, ali, tmp_path, monkeypatch):
     s = calistir(hesapla)
     assert s['durum'] == 'ok' and s['baslangic'] >= '2026-01-01'
     m = s['modeller']
-    assert set(m) == {'Markowitz maks-Sharpe (uygulamadaki model)', '1/N (eşit ağırlık)', 'XU100 al-tut'}
+    assert set(m) == {'Markowitz maks-Sharpe (referans)', '1/N (eşit ağırlık)', 'XU100 al-tut'}
     for v in m.values():
         assert len(v['seri']) == s['gun'] and v['seri'][0] == 1.0 and -1 < v['TL']['max_dusus'] <= 0
     dosya = tmp_path / 'canli_izleme.json'

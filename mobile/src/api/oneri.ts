@@ -6,7 +6,7 @@ export type ModelKodu = 'maks_sharpe' | 'sac_tkan';
 export type ModelBilgisi = {
   kod: ModelKodu;
   ad: string;
-  yayinda: boolean; // NFR-032 yayın kapısını geçti mi
+  yayinda: boolean; // Serviste etkin sürüm
   hazir: boolean; // uygulamada öneri üretebiliyor mu
   dogrulama_usd_sharpe: number | null;
   not: string | null;
@@ -26,10 +26,12 @@ export type Oneri = {
   karar: string | null;
   gerceklesme_gunu: string | null;
   ayrinti: OneriAyrinti | null;
+  varsayilan_profil?: boolean;
+  kucuk_degisiklik?: boolean;
 };
 // Açıklama verisi (FR-043, FR-057): yıllık beklenen getiri ve oynaklık geçmiş 1 yıldan; risk katkısı toplamı 1
 export type OneriAyrinti = {
-  yontem: 'optimizasyon' | 'esit_az_varlik' | 'esit_yakinsamadi';
+  yontem: 'optimizasyon' | 'esit_az_varlik' | 'esit_yakinsamadi' | 'risk_yakinsamadi';
   varliklar?: { varlik: string; agirlik: number; getiri: number; oynaklik: number; risk_katkisi: number }[];
   korelasyon?: { a: string; b: string; r: number }[];
   portfoy?: { getiri: number; oynaklik: number };

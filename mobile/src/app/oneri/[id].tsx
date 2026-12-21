@@ -129,7 +129,7 @@ export default function RecommendationDetailScreen() {
             {model && (
               <View style={[styles.pillTag, { backgroundColor: model.yayinda ? colors.positive.background : colors.warning.background }]}>
                 <Text style={[styles.pillTagText, { color: model.yayinda ? colors.positive.text : colors.warning.text }]}>
-                  {model.yayinda ? 'Yayındaki model' : 'Deneysel model'}
+                  {model.yayinda ? 'Demo modeli' : 'Deneysel model'}
                 </Text>
               </View>
             )}
@@ -143,8 +143,7 @@ export default function RecommendationDetailScreen() {
             <View style={styles.glass}>
               <Text style={styles.cardHeading}>Henüz öneri yok</Text>
               <Text style={styles.body}>
-                Model ayda bir, son işlem gününün verisiyle öneri üretir. Önerilen dağılım şu ankinden belirgin farklı değilse
-                (toplam %10'dan az) masraf olmasın diye öneri gelmez.
+                Model, her işlem gününün fiyatları güncellendikten sonra yeni bir dağılım hesaplar.
               </Text>
               <Notice variant="info" message="Öneri için portföyünde fiyatı olan en az 3 yatırım olmalı: bir yatırıma en fazla %40 ayrılabilir." />
               <Pressable style={styles.ghostPill} onPress={() => router.push({ pathname: '/portfoy-varliklar', params: { id: pid } })}>
@@ -162,6 +161,15 @@ export default function RecommendationDetailScreen() {
               <Text style={styles.headline}>{baslik(r)}</Text>
               <Text style={styles.lead}>{r.aciklama}</Text>
               {!r.model.yayinda && <Notice variant="warning" message="Bu öneri deneysel bir modelden geliyor." />}
+              {r.model.yayinda && r.model.dogrulama_usd_sharpe === null && r.model.not && (
+                <Notice variant="info" message={r.model.not} />
+              )}
+              {r.kucuk_degisiklik && <Notice variant="info" message="Önerilen dağılım mevcut dağılımına yakın. İşlem maliyetini kontrol et." />}
+              {r.varsayilan_profil && (
+                <Pressable onPress={() => router.push('/risk')}>
+                  <Notice variant="info" message="Varsayılan Dengeli profil kullanıldı. Profilini belirlemek için risk testini çöz." />
+                </Pressable>
+              )}
 
               {/* ── MASRAF (FR-060) ───────────────────────── */}
               <View style={styles.hero}>
@@ -268,7 +276,9 @@ export default function RecommendationDetailScreen() {
                 </View>
               )}
               {r.ayrinti && r.ayrinti.yontem !== 'optimizasyon' && (
-                <Notice variant="info" message="Yeterli geçmiş veri olmadığı için ağırlıklar eşit dağıtıldı." />
+                <Notice variant="info" message={r.ayrinti.yontem === 'risk_yakinsamadi'
+                  ? 'Düşük oynaklık hesabı yakınsamadı. Öneride temel dağılım kullanıldı.'
+                  : 'Yeterli veri ya da geçerli optimizasyon sonucu olmadığı için eşit ağırlık kullanıldı.'} />
               )}
 
               {/* ── DETAYLAR ─────────────────────────────── */}

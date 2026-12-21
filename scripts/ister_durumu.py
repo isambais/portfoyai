@@ -20,7 +20,7 @@ ERTELENEN = {  # gerekçesiyle ertelenen / kapsam dışı
 }
 ELLE = {  # kodda ID etiketi olmayan ama uygulanmış isterler (kanıtıyla)
     'NFR-005': ('✅ uygulandı', 'Günlük zincirde her adım ayrı try/except; biri hata verirse kalanı çalışır (`guncelle.py`)'),
-    'NFR-014': ('✅ uygulandı', 'Tüm sorgular ORM ya da parametreli `text()`; dize birleştirmeli SQL yok'),
+    'NFR-014': ('🟡 kısmen', 'Uygulama sorgularında ORM ve parametreli SQL kullanılıyor. OWASP ZAP raporu açık.'),
     'NFR-015': ('✅ uygulandı', 'Gizli bilgiler yalnız `.env` (gitignore); EVDS anahtarı ekrana basılmaz'),
     'NFR-031': ('✅ uygulandı', 'Değerlendirme USD/reel TL Sharpe, Sortino, maks. düşüş ile (`motor.py`, defter 15)'),
     'NFR-035': ('🟡 kısmen', 'Zaman sıralı tek bölme (eğitim/doğrulama/test); kayan pencereli walk-forward yapılmadı'),
@@ -36,13 +36,15 @@ ELLE = {  # kodda ID etiketi olmayan ama uygulanmış isterler (kanıtıyla)
     'NFR-049': ('✅ uygulandı', 'FastAPI Swagger (`/docs`), her uç noktada `summary`'),
 }
 KISMI = {
-    'FR-003': 'Doğrulama akışı geliştirme ve testte çalışıyor. Canlı e-posta sağlayıcısı açık.',
-    'FR-007': 'İkinci adım kodu geliştirme ve testte üretiliyor. Canlı e-posta/SMS gönderimi açık.',
-    'FR-011': 'Şifre sıfırlama akışı mevcut. Canlı e-posta/SMS gönderimi açık.',
-    'FR-053': 'Uygulama ağırlıkları gösteriyor. Varsayılan Maks-Sharpe önerisi günlük yerine aylık üretiliyor.',
+    'FR-003': 'SMTP üzerinden e-posta gönderimi uygulanmış ve taklit sunucuyla test edilmiş. Gerçek sağlayıcıyla canlı doğrulama açık.',
+    'FR-007': 'TLS üzerinden SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık.',
+    'FR-011': 'Şifre sıfırlama ve SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık.',
+    'FR-015': 'Altı yanıt mobilde tamamlanıyor. API puanı ve profili hesaplayıp veritabanına kaydediyor. Cihaz kabul testi açık.',
+    'FR-017': 'İlk öneri Dengeli profille hesaplanıyor ve öneri ekranında risk testi bağlantısı çıkıyor. Cihaz kabul testi açık.',
+    'FR-053': 'Her işlem günü için ağırlık önerisi üretiliyor. FR-053 ağırlık limitleri backend testinde doğrulanıyor. Cihaz kabul testi açık.',
     'FR-068': 'Maks-Sharpe ajan kullanmıyor; ajan katkıları yerine varlık getiri/oynaklık/risk katkısı gösteriliyor',
     'FR-096': 'Uygulama içi bildirim merkezi + Expo push altyapısı; push yalnız dev build ile (Expo Go desteklemiyor)',
-    'NFR-032': 'Yayın kapısı uygulandı: varsayılan Maks-Sharpe, RL deneysel',
+    'NFR-032': 'RL deneysel. Varsayılan günlük risk profilli Markowitz sürümünün ayrı backtest ve yayın eşiği değerlendirmesi açık.',
     'NFR-043': 'IDOR ve istek sınırı için API testleri mevcut. OWASP ZAP raporu açık.',
     'NFR-048': 'Docker Compose API, PostgreSQL ve zamanlayıcıyı tanımlıyor. Temiz ortamda tüm servislerin kabul testi açık.',
 }
