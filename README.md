@@ -15,8 +15,13 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 | İP3 | 3 | Veri hattı, EDA, test ayrımı, temel modeller | ✅ [rapor](docs/raporlar/ip3_raporu.md) |
 | İP4 | 4 | Backend (PostgreSQL, JWT, Swagger), CI, öz-denetimli ön-eğitim | ✅ |
 | İP5 | 5 | Arayüz ve CRUD, piyasa simülasyonu, Transformer-KAN ile PPO/SAC/TD3 | ✅ [rapor](docs/raporlar/ip5_6_raporu.md) |
-| İP6 | 6 | Servise bağlama (Maks-Sharpe öneri akışı), makro modülü, test değerlendirmesi, ablation ve hata analizi; haber modülü ek deneye | ✅ [rapor](docs/raporlar/ip5_6_raporu.md) |
-| İP7–10 | 7–10 | MVP ve açıklama, canlıya alma, test, teslim | — |
+| İP6 | 6 | Maks-Sharpe öneri akışı, makro modülü, test değerlendirmesi, ablation ve hata analizi | ✅ Deneyler raporlandı. Haber modülü ek deneye ertelendi. [Rapor](docs/raporlar/ip5_6_raporu.md) |
+| İP7 | 7 | MVP ve açıklanabilirlik | 🟡 Sanal portföy ve öneri onay akışı mevcut. Risk profili entegrasyonu, güven seviyesi ve gerçek model açıklama görselleri açık. |
+| İP8 | 8 | Dağıtım ve izleme | 🟡 Docker Compose, günlük zamanlayıcı, sistem durumu ve model izleme mevcut. Canlı e-posta/SMS doğrulama sağlayıcısı açık. |
+| İP9 | 9 | Test, performans ve güvenlik | 🟡 Yük testi, Python testleri, mobil Jest ve TypeScript kontrolleri hazır. GitHub Actions doğrulaması, mobil uçtan uca test ve OWASP ZAP raporu açık. |
+| İP10 | 10 | Teslim | 🟡 Demo ve deney raporları mevcut. Canlı dağıtım ve kalan kabul kriterleri açık. |
+
+Demo, sanal portföyler için **aylık Maks-Sharpe önerileri** üretir. **SAC-TKAN** deneysel modeldir. 2023–2025 testinde iki bilimsel başarı hedefi de karşılanmadı. Uygulama kapsamı ve açık kabul kriterleri [ister durum tablosunda](docs/requirements/ister_durumu.md) izlenir.
 
 ## Nicel hedefler
 
@@ -31,9 +36,10 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 ```
 config/      Kaynak tablolar ve sonuç özetleri (BIST 30 değişiklikleri, test mührü, metrikler)
 data/        İndirilen ve üretilen veriler — repoya girmez, defterlerle yeniden üretilir
+backend/     FastAPI, PostgreSQL erişimi, zamanlayıcı ve API testleri
 docs/        Öneri formu, isterler, diyagramlar, veritabanı, veri hattı, raporlar, mockup'lar
 mobile/      Expo / React Native uygulaması
-notebooks/   Veri hattı ve deney defterleri (01 → 17, sırayla; 15 test okumasıdır, yeniden çalıştırılmaz)
+notebooks/   Veri hattı ve deney defterleri (01 → 18; 15 test okumasıdır, yeniden çalıştırılmaz)
 scripts/     Yardımcı betikler
 src/         Ortak kod: backtest motoru, RL ortamı, test erişim kapısı
 ```
@@ -56,6 +62,7 @@ src/         Ortak kod: backtest motoru, RL ortamı, test erişim kapısı
 | `15_test_degerlendirme` | **Test setinin tek okuması** — Hedef 1 ve 2 (yeniden çalıştırılmaz) |
 | `16_ablasyon_hata` | Maliyet, işlem bandı, SSL ablation'ı, davranış ve alt dönem analizi |
 | `17_makro_ablasyon` | Makro öznitelikler (enflasyon, faiz, reel faiz, kur) ve bileşen karşılaştırması |
+| `18_onnx_sure` | SAC-TKAN modelinin ONNX çıktısı ve CPU süre ölçümü |
 
 EVDS için proje kökünde `.env` dosyasına `EVDS_API_KEY=...` yazılmalıdır (`.env` repoya girmez).
 

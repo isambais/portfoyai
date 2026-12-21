@@ -67,7 +67,7 @@ jobs:
         run: python -m pytest
 
   stil:
-    # NFR-044, NFR-050: Python stil denetimi (ruff, backend/ruff.toml) ve mobilde TypeScript tür denetimi
+    # NFR-044, NFR-050: Python stil denetimi (ruff), mobilde TypeScript tür denetimi ve Jest testleri (NFR-041)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,3 +88,7 @@ jobs:
       - name: TypeScript tür denetimi (mobil)
         working-directory: mobile
         run: npm ci && npx tsc --noEmit -p .
+
+      - name: Mobil birim ve bileşen testleri (Jest)
+        working-directory: mobile
+        run: npx jest --ci

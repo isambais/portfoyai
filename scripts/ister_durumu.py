@@ -1,9 +1,9 @@
-"""İster durum tablosu (İP7): docs/requirements/*.md içindeki her FR/NFR için kodda kanıt arar.
+"""İster durum tablosu: docs/requirements/*.md içindeki her FR/NFR için kodda iz arar.
 
 Çalıştırma (proje kökünde):  python scripts/ister_durumu.py   →  docs/requirements/ister_durumu.md
 Kural: backend/, src/, notebooks/ veya tests/ içinde ID geçiyorsa "uygulandı"; yalnız mobile/ içinde geçiyorsa
 "arayüzde"; hiç geçmiyorsa "başlanmadı". ELLE ayarlananlar (ERTELENEN, KISMI) tablodan önce uygulanır.
-Bu bir başlangıç tablosudur; İP9'da her ister kabul kriteriyle test edilip son durumu verilecek.
+Otomatik eşleşmeler uygulama izidir. Kabul durumu, ilgili kriter ve test sonucuyla doğrulanır.
 """
 import re
 from collections import defaultdict
@@ -25,18 +25,26 @@ ELLE = {  # kodda ID etiketi olmayan ama uygulanmış isterler (kanıtıyla)
     'NFR-031': ('✅ uygulandı', 'Değerlendirme USD/reel TL Sharpe, Sortino, maks. düşüş ile (`motor.py`, defter 15)'),
     'NFR-035': ('🟡 kısmen', 'Zaman sıralı tek bölme (eğitim/doğrulama/test); kayan pencereli walk-forward yapılmadı'),
     'NFR-036': ('✅ uygulandı', 'Geçemeyen hedefler ve başarısız deneyler raporlandı (İP3, İP5–6 raporları)'),
-    'NFR-037': ('🟡 kısmen', 'Backend pytest (95 test), her uç nokta en az bir testte; kapsam ölçümü İP9'),
+    'NFR-037': ('🟡 kısmen', 'Backend pytest paketi mevcut. Kabul kriterindeki kapsam ölçümü ayrıca doğrulanmalı.'),
     'NFR-038': ('✅ uygulandı', 'Getiri, Sharpe, Sortino, VaR, maliyet elle hesaplanan beklenen değerlerle test (`test_performans.py`, `test_emir.py`)'),
     'NFR-039': ('✅ uygulandı', 'Bozuk veri testleri: negatif/sıfır fiyat, boşluk, sıçrama (`test_fiyat_donustur.py`, `test_surpriz.py`)'),
-    'NFR-044': ('✅ uygulandı', 'GitHub Actions: kod testleri, backend testleri (gerçek PostgreSQL), ruff ve TypeScript tür denetimi'),
+    'NFR-042': ('✅ uygulandı', '[Locust raporu](../raporlar/yuk_testi.md): 10, 50, 100 ve 200 kullanıcıda p50, p95, p99 ve hata oranı'),
+    'NFR-044': ('🟡 kısmen', 'Actions iş akışı mevcut. Başarılı uzak koşu ve PR birleştirme koruması doğrulanmalı.'),
     'NFR-050': ('🟡 kısmen', 'Python: ruff (backend/ruff.toml) CI\'da; mobilde TypeScript tür denetimi, ESLint/Prettier henüz yok'),
     'NFR-045': ('✅ uygulandı', 'Her deney 5 sabit seed; kayıtlı modellerle sonuçlar birebir yeniden üretildi (defter 15 kuru çalıştırma)'),
+    'NFR-041': ('🟡 kısmen', '31 Jest birim ve bileşen testi yerelde geçti. Mobil uçtan uca akış testleri açık.'),
     'NFR-049': ('✅ uygulandı', 'FastAPI Swagger (`/docs`), her uç noktada `summary`'),
 }
 KISMI = {
+    'FR-003': 'Doğrulama akışı geliştirme ve testte çalışıyor. Canlı e-posta sağlayıcısı açık.',
+    'FR-007': 'İkinci adım kodu geliştirme ve testte üretiliyor. Canlı e-posta/SMS gönderimi açık.',
+    'FR-011': 'Şifre sıfırlama akışı mevcut. Canlı e-posta/SMS gönderimi açık.',
+    'FR-053': 'Uygulama ağırlıkları gösteriyor. Varsayılan Maks-Sharpe önerisi günlük yerine aylık üretiliyor.',
     'FR-068': 'Maks-Sharpe ajan kullanmıyor; ajan katkıları yerine varlık getiri/oynaklık/risk katkısı gösteriliyor',
     'FR-096': 'Uygulama içi bildirim merkezi + Expo push altyapısı; push yalnız dev build ile (Expo Go desteklemiyor)',
     'NFR-032': 'Yayın kapısı uygulandı: varsayılan Maks-Sharpe, RL deneysel',
+    'NFR-043': 'IDOR ve istek sınırı için API testleri mevcut. OWASP ZAP raporu açık.',
+    'NFR-048': 'Docker Compose API, PostgreSQL ve zamanlayıcıyı tanımlıyor. Temiz ortamda tüm servislerin kabul testi açık.',
 }
 
 
@@ -90,9 +98,9 @@ def main():
         ozet.append(f'| {tur} | ' + ' | '.join(str(d[k]) for k in ['✅ uygulandı', '🟡 kısmen', '🟨 arayüzde', '⏸ ertelendi', '⚪ başlanmadı'])
                     + f' | {sum(d.values())} |')
     baslik = ['# İster Durum Tablosu', '',
-              '> **Proje:** PortföyAI · **İP7** · Bu tablo `scripts/ister_durumu.py` ile üretilir: her ister ID\'si kodda aranır '
-              '(backend, model kodu, defterler, testler, mobil). Gerekçeli ertelemeler ve kısmi durumlar betikte elle yazılıdır. '
-              'Son durum İP9\'da kabul kriterleri test edilerek verilecek.', '',
+              '> Bu tablo `scripts/ister_durumu.py` ile üretilir. Kod, defter ve testlerdeki ister ID eşleşmeleri uygulama izi gösterir. '
+              'Kabul durumu için her maddenin kriteri ve test sonucu ayrıca doğrulanır. '
+              'Bilinen açıklar ve doğrulanmış raporlar betikte kayıtlıdır.', '',
               '**Durumlar:** ✅ backend/model kodunda uygulandı · 🟡 kısmen · 🟨 yalnız arayüzde (örnek veri) · ⏸ gerekçesiyle ertelendi · '
               '⚪ başlanmadı', '', '## Özet', ''] + ozet
     (KOK / 'docs/requirements/ister_durumu.md').write_text('\n'.join(baslik + satirlar) + '\n', encoding='utf-8')

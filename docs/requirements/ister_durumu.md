@@ -1,6 +1,6 @@
 # İster Durum Tablosu
 
-> **Proje:** PortföyAI · **İP7** · Bu tablo `scripts/ister_durumu.py` ile üretilir: her ister ID'si kodda aranır (backend, model kodu, defterler, testler, mobil). Gerekçeli ertelemeler ve kısmi durumlar betikte elle yazılıdır. Son durum İP9'da kabul kriterleri test edilerek verilecek.
+> Bu tablo `scripts/ister_durumu.py` ile üretilir. Kod, defter ve testlerdeki ister ID eşleşmeleri uygulama izi gösterir. Kabul durumu için her maddenin kriteri ve test sonucu ayrıca doğrulanır. Bilinen açıklar ve doğrulanmış raporlar betikte kayıtlıdır.
 
 **Durumlar:** ✅ backend/model kodunda uygulandı · 🟡 kısmen · 🟨 yalnız arayüzde (örnek veri) · ⏸ gerekçesiyle ertelendi · ⚪ başlanmadı
 
@@ -8,8 +8,8 @@
 
 | Tür | ✅ uygulandı | 🟡 kısmen | 🟨 arayüzde | ⏸ ertelendi | ⚪ başlanmadı | Toplam |
 |---|---|---|---|---|---|---|
-| FR | 42 | 2 | 56 | 2 | 34 | 136 |
-| NFR | 34 | 4 | 6 | 0 | 20 | 64 |
+| FR | 38 | 6 | 56 | 2 | 34 | 136 |
+| NFR | 33 | 8 | 6 | 0 | 17 | 64 |
 
 ## Fonksiyonel isterler
 
@@ -17,15 +17,15 @@
 |---|---|---|---|---|
 | FR-001 | Sistem, kullanıcının ad, e-posta, telefon numarası ve şifreyle kayıt olmasını sağlamalıdır. | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_guvenlik.py` +1 |
 | FR-002 | Şifre en az 8 karakter olmalı, en az bir harf ve bir rakam içermelidir. | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_guvenlik.py` +1 |
-| FR-003 | Sistem, kayıt sırasında e-posta adresine 6 haneli bir doğrulama kodu göndermeli; kod doğrulanmadan hesap ak… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
+| FR-003 | Sistem, kayıt sırasında e-posta adresine 6 haneli bir doğrulama kodu göndermeli; kod doğrulanmadan hesap ak… | 🔴 M | 🟡 kısmen | Doğrulama akışı geliştirme ve testte çalışıyor. Canlı e-posta sağlayıcısı açık. |
 | FR-004 | Sistem, kayıt sırasında telefon numarasına SMS ile 6 haneli bir doğrulama kodu göndermelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-005 | Sistem, KVKK aydınlatma metni ve "yatırım tavsiyesi değildir" onayı verilmeden kaydı tamamlamamalıdır. | 🔴 M | ✅ uygulandı | `kimlik.py`, `test_kimlik.py` |
 | FR-006 | Kullanıcı, e-posta + şifre veya telefon + şifre ile giriş yapabilmelidir. | 🔴 M | ✅ uygulandı | `kimlik.py`, `test_kimlik.py` |
-| FR-007 | Şifre doğrulandıktan sonra sistem, girişte kullanılan kanala (e-posta ise e-postaya, telefon ise SMS'e) tek… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
+| FR-007 | Şifre doğrulandıktan sonra sistem, girişte kullanılan kanala (e-posta ise e-postaya, telefon ise SMS'e) tek… | 🔴 M | 🟡 kısmen | İkinci adım kodu geliştirme ve testte üretiliyor. Canlı e-posta/SMS gönderimi açık. |
 | FR-008 | Doğrulama kodları 5 dakika geçerli ve tek kullanımlık olmalıdır; "Kodu tekrar gönder" 60 saniyede bir kulla… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
 | FR-009 | Hatalı şifre veya kodla yapılan giriş reddedilmeli; hangi bilginin yanlış olduğu belirtilmemeli ve 5 hatalı… | 🔴 M | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
 | FR-010 | Erişim token'ının süresi dolduğunda kullanıcı tekrar giriş yapmaya yönlendirilmelidir. | 🔴 M | ✅ uygulandı | `bagimliliklar.py`, `kimlik.py`, `guvenlik.py` +2 |
-| FR-011 | Sistem, şifresini unutan kullanıcıya seçtiği kanaldan (e-posta veya SMS) bir sıfırlama kodu göndermelidir. | 🟡 S | ✅ uygulandı | `kimlik.py`, `guvenlik.py`, `test_kimlik.py` |
+| FR-011 | Sistem, şifresini unutan kullanıcıya seçtiği kanaldan (e-posta veya SMS) bir sıfırlama kodu göndermelidir. | 🟡 S | 🟡 kısmen | Şifre sıfırlama akışı mevcut. Canlı e-posta/SMS gönderimi açık. |
 | FR-012 | Kullanıcı, kişisel verilerinin tamamını JSON dosyası olarak indirebilmelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-013 | Kullanıcı hesabını silebilmeli; silme işleminde tüm kişisel verileri kalıcı olarak silinmelidir. | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-014 | Kullanıcı uygulama dilini (Türkçe / İngilizce / Arapça) ve temasını (aydınlık / karanlık) seçebilmelidir. | ⚪ C | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
@@ -71,7 +71,7 @@
 | FR-127 | Kullanıcı öneriyi uygulamadan önce her varlığın ağırlığını kaydırıcıyla değiştirebilmelidir. Ağırlık toplam… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-128 | Düzenleme sırasında portföyün tahmini volatilitesi, işlem maliyeti ve modelin önerisinden uzaklığı canlı ol… | 🟡 S | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-129 | Kullanıcı sanal portföyde öneriden bağımsız al / sat işlemi yapabilmelidir; işlem t+1 kuralı ve maliyet hes… | 🟡 S | ✅ uygulandı | `emirler.py`, `__init__.py`, `gerceklestir.py` +2 |
-| FR-053 | Sistem her portföy için günlük önerilen ağırlıkları göstermelidir; ağırlıkların toplamı %100 olmalı ve tek… | 🔴 M | ✅ uygulandı | `oneriler.py`, `__init__.py`, `uret.py` +2 |
+| FR-053 | Sistem her portföy için günlük önerilen ağırlıkları göstermelidir; ağırlıkların toplamı %100 olmalı ve tek… | 🔴 M | 🟡 kısmen | Uygulama ağırlıkları gösteriyor. Varsayılan Maks-Sharpe önerisi günlük yerine aylık üretiliyor. |
 | FR-054 | Her öneriyle birlikte bir güven seviyesi (Yüksek / Orta / Düşük) gösterilmelidir. Güven seviyesi, farklı se… | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
 | FR-055 | Güven seviyesi "Düşük" olduğunda kullanıcıya "Model bu öneride kararsız" uyarısı gösterilmelidir. | 🔴 M | ⚪ başlanmadı |  |
 | FR-056 | Her öneride, bir önceki güne göre ağırlık değişimleri (▲ / ▼) gösterilmelidir. | 🔴 M | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
@@ -192,18 +192,18 @@
 | NFR-034 | Model karşılaştırmalarının anlamlılığı bootstrap testi (10.000 örnek) ve çoklu deney etkisine karşı Deflate… | Her ana karşılaştırmanın yanında p-değeri ve DSR değeri raporlanır. | ✅ uygulandı | `13_teshis.ipynb`, `14_transformer_kan.ipynb` |
 | NFR-035 | Değerlendirme walk-forward yöntemiyle yapılmalıdır: model geçmiş veriyle eğitilip sonraki dönemde test edil… | Raporda en az 3 walk-forward penceresinin sonuçları ayrı ayrı gösterilir. | 🟡 kısmen | Zaman sıralı tek bölme (eğitim/doğrulama/test); kayan pencereli walk-forward yapılmadı |
 | NFR-036 | Olumsuz sonuçlar da dürüstçe raporlanmalıdır; başarısız deneyler gizlenmemelidir. | Final raporda tüm deneyler, beklentiyi karşılamayanlar dahil, listelenir. | ✅ uygulandı | Geçemeyen hedefler ve başarısız deneyler raporlandı (İP3, İP5–6 raporları) |
-| NFR-037 | **Backend:** Tüm API uç noktaları için birim ve entegrasyon testleri yazılmalıdır. Her uç noktanın en az bi… | pytest ile kod kapsamı ≥ %70. | 🟡 kısmen | Backend pytest (95 test), her uç nokta en az bir testte; kapsam ölçümü İP9 |
+| NFR-037 | **Backend:** Tüm API uç noktaları için birim ve entegrasyon testleri yazılmalıdır. Her uç noktanın en az bi… | pytest ile kod kapsamı ≥ %70. | 🟡 kısmen | Backend pytest paketi mevcut. Kabul kriterindeki kapsam ölçümü ayrıca doğrulanmalı. |
 | NFR-038 | **Finansal hesaplar:** Getiri, reel getiri, Sharpe, Sortino, VaR, komisyon ve stopaj hesapları, sonucu elle… | Test sonuçları referans kütüphaneyle ±%1 içinde uyuşur. | ✅ uygulandı | Getiri, Sharpe, Sortino, VaR, maliyet elle hesaplanan beklenen değerlerle test (`test_performans.py`, `test_emir.py`) |
 | NFR-039 | **Veri hattı:** Doğrulama kuralları bilerek bozulmuş test verisiyle (negatif fiyat, eksik gün, sıçrama) tes… | Bozuk test verisinin tamamı karantinaya alınır; sızıntı testi geçer. | ✅ uygulandı | Bozuk veri testleri: negatif/sıfır fiyat, boşluk, sıçrama (`test_fiyat_donustur.py`, `test_surpriz.py`) |
 | NFR-040 | **AI modeli:** Model çıktıları kurallara (toplam %100, tek varlık ≤ %40) uymalı, aynı seed ve girdiyle her… | Tüm varlıkların düştüğü test senaryosunda nakit/altın payı artar; ONNX ve PyTorch çıktıları arasındaki fark < 0,0001. | 🟨 arayüzde | Ekran var; backend bağlantısı yok ya da örnek veri |
-| NFR-041 | **Mobil uygulama:** Bileşenler için birim testleri, kritik akışlar (kayıt, giriş, öneriyi uygulama) için uç… | Jest birim testleri ve Maestro uçtan uca testleri CI'da başarıyla çalışır. | ⚪ başlanmadı |  |
-| NFR-042 | **Stres testi:** API 10, 50, 100 ve 200 eşzamanlı kullanıcıyla test edilmeli ve sonuçlar raporlanmalıdır. | Locust raporunda her senaryo için p50 / p95 / p99 yanıt süresi ve hata oranı bulunur. | ⚪ başlanmadı |  |
-| NFR-043 | **Güvenlik testi:** OWASP ZAP taraması yapılmalı; başkasının verisine erişim (IDOR) ve istek sınırı testler… | ZAP raporunda yüksek seviyeli açık yoktur; IDOR ve rate limit testleri geçer. | ✅ uygulandı | `test_guvenlik_api.py` |
-| NFR-044 | **Sürekli entegrasyon (CI):** Her push'ta lint ve tüm testler otomatik çalışmalı; testi kırmızı olan kod an… | GitHub Actions'ta başarısız test varken pull request birleştirme butonu pasiftir. | ✅ uygulandı | GitHub Actions: kod testleri, backend testleri (gerçek PostgreSQL), ruff ve TypeScript tür denetimi |
+| NFR-041 | **Mobil uygulama:** Bileşenler için birim testleri, kritik akışlar (kayıt, giriş, öneriyi uygulama) için uç… | Jest birim testleri ve Maestro uçtan uca testleri CI'da başarıyla çalışır. | 🟡 kısmen | 31 Jest birim ve bileşen testi yerelde geçti. Mobil uçtan uca akış testleri açık. |
+| NFR-042 | **Stres testi:** API 10, 50, 100 ve 200 eşzamanlı kullanıcıyla test edilmeli ve sonuçlar raporlanmalıdır. | Locust raporunda her senaryo için p50 / p95 / p99 yanıt süresi ve hata oranı bulunur. | ✅ uygulandı | [Locust raporu](../raporlar/yuk_testi.md): 10, 50, 100 ve 200 kullanıcıda p50, p95, p99 ve hata oranı |
+| NFR-043 | **Güvenlik testi:** OWASP ZAP taraması yapılmalı; başkasının verisine erişim (IDOR) ve istek sınırı testler… | ZAP raporunda yüksek seviyeli açık yoktur; IDOR ve rate limit testleri geçer. | 🟡 kısmen | IDOR ve istek sınırı için API testleri mevcut. OWASP ZAP raporu açık. |
+| NFR-044 | **Sürekli entegrasyon (CI):** Her push'ta lint ve tüm testler otomatik çalışmalı; testi kırmızı olan kod an… | GitHub Actions'ta başarısız test varken pull request birleştirme butonu pasiftir. | 🟡 kısmen | Actions iş akışı mevcut. Başarılı uzak koşu ve PR birleştirme koruması doğrulanmalı. |
 | NFR-045 | Model eğitimleri tekrarlanabilir olmalıdır: aynı yapılandırma ve seed ile yapılan eğitim aynı sonucu vermel… | Aynı deney iki kez çalıştırıldığında test Sharpe değerleri arasındaki fark < 0,01. | ✅ uygulandı | Her deney 5 sabit seed; kayıtlı modellerle sonuçlar birebir yeniden üretildi (defter 15 kuru çalıştırma) |
 | NFR-046 | Tüm bağımlılıkların sürümleri sabitlenmelidir. | `requirements.txt` ve `package-lock.json` dosyalarında tüm paketlerin tam sürüm numarası yazılıdır. | ⚪ başlanmadı |  |
 | NFR-047 | Her deney; yapılandırma dosyası, metrikler, kullanılan verinin özeti (hash) ve kodun commit numarasıyla MLf… | MLflow'daki her deneyden, hangi kod ve hangi veriyle üretildiği bulunabilir. | ⚪ başlanmadı |  |
-| NFR-048 | Tüm sistem tek bir komutla ayağa kaldırılabilmelidir. | Temiz bir bilgisayarda `docker compose up` komutuyla backend, veritabanı ve model servisi çalışır. | ⚪ başlanmadı |  |
+| NFR-048 | Tüm sistem tek bir komutla ayağa kaldırılabilmelidir. | Temiz bir bilgisayarda `docker compose up` komutuyla backend, veritabanı ve model servisi çalışır. | 🟡 kısmen | Docker Compose API, PostgreSQL ve zamanlayıcıyı tanımlıyor. Temiz ortamda tüm servislerin kabul testi açık. |
 | NFR-049 | API dokümantasyonu otomatik üretilmeli ve her uç nokta açıklamalı olmalıdır. | Swagger sayfasında tüm uç noktalar istek ve yanıt örnekleriyle görünür. | ✅ uygulandı | FastAPI Swagger (`/docs`), her uç noktada `summary` |
 | NFR-050 | Kod belirli bir stil standardına uymalıdır. | Python için ruff, TypeScript için ESLint ve Prettier kontrolleri CI'da hatasız geçer. | 🟡 kısmen | Python: ruff (backend/ruff.toml) CI'da; mobilde TypeScript tür denetimi, ESLint/Prettier henüz yok |
 | NFR-051 | Model sürümleri anlamsal sürümleme (v1.0, v1.1, v2.0) ile yönetilmeli; her sürümle birlikte model dosyası,… | Herhangi bir model sürümü için bu üç bilgiye erişilebilir. | ⚪ başlanmadı |  |
