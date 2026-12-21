@@ -18,7 +18,7 @@ Türkiye piyasaları için tasarlanmış bir portföy yönetim sistemi: fiyat ge
 | İP6 | 6 | Maks-Sharpe öneri akışı, makro modülü, test değerlendirmesi, ablation ve hata analizi | ✅ Deneyler raporlandı. Haber modülü ek deneye ertelendi. [Rapor](docs/raporlar/ip5_6_raporu.md) |
 | İP7 | 7 | MVP ve açıklanabilirlik | 🟡 Sanal portföy, günlük öneri, risk testi ve öneri onayı mevcut. Beş modelden hesaplanan güven seviyesi ve model açıklama görselleri açık. |
 | İP8 | 8 | Dağıtım ve izleme | 🟡 Docker Compose, günlük zamanlayıcı ve TLS üzerinden SMTP desteği mevcut. Canlı SMTP yapılandırması ve SMS sağlayıcısı açık. |
-| İP9 | 9 | Test, performans ve güvenlik | 🟡 Yük testi, Python testleri, mobil Jest ve TypeScript kontrolleri hazır. GitHub Actions doğrulaması, mobil uçtan uca test ve OWASP ZAP raporu açık. |
+| İP9 | 9 | Test, performans ve güvenlik | 🟡 Yük testi, Python testleri, mobil Jest ve TypeScript kontrolleri hazır. [Pasif ZAP taraması](docs/raporlar/zap_pasif.md) yapıldı. GitHub Actions doğrulaması, mobil uçtan uca test ve kimlik doğrulamalı tarama açık. |
 | İP10 | 10 | Teslim | 🟡 Demo ve deney raporları mevcut. Canlı dağıtım ve kalan kabul kriterleri açık. |
 
 Demo, sanal portföyler için **günlük risk profilli Markowitz önerileri** üretir. Risk katsayısı yükseldikçe dağılım, Maks-Sharpe referansından minimum varyans dağılımına yaklaşır. 2023–2025 sonuçları önceki deney sürümlerine aittir ve iki bilimsel başarı hedefi karşılanmadı. Günlük risk profilli stratejinin ayrı backtest'i bekliyor. **SAC-TKAN** deneysel modeldir. [İster durum tablosu](docs/requirements/ister_durumu.md)

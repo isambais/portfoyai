@@ -20,7 +20,7 @@ ERTELENEN = {  # gerekçesiyle ertelenen / kapsam dışı
 }
 ELLE = {  # kodda ID etiketi olmayan ama uygulanmış isterler (kanıtıyla)
     'NFR-005': ('✅ uygulandı', 'Günlük zincirde her adım ayrı try/except; biri hata verirse kalanı çalışır (`guncelle.py`)'),
-    'NFR-014': ('🟡 kısmen', 'Uygulama sorgularında ORM ve parametreli SQL kullanılıyor. OWASP ZAP raporu açık.'),
+    'NFR-014': ('🟡 kısmen', 'Parametreli SQL ve [pasif ZAP raporu](../raporlar/zap_pasif.md) mevcut. Kimlik doğrulamalı tarama açık.'),
     'NFR-015': ('✅ uygulandı', 'Gizli bilgiler yalnız `.env` (gitignore); EVDS anahtarı ekrana basılmaz'),
     'NFR-031': ('✅ uygulandı', 'Değerlendirme USD/reel TL Sharpe, Sortino, maks. düşüş ile (`motor.py`, defter 15)'),
     'NFR-035': ('🟡 kısmen', 'Zaman sıralı tek bölme (eğitim/doğrulama/test); kayan pencereli walk-forward yapılmadı'),
@@ -45,7 +45,7 @@ KISMI = {
     'FR-068': 'Maks-Sharpe ajan kullanmıyor; ajan katkıları yerine varlık getiri/oynaklık/risk katkısı gösteriliyor',
     'FR-096': 'Uygulama içi bildirim merkezi + Expo push altyapısı; push yalnız dev build ile (Expo Go desteklemiyor)',
     'NFR-032': 'RL deneysel. Varsayılan günlük risk profilli Markowitz sürümünün ayrı backtest ve yayın eşiği değerlendirmesi açık.',
-    'NFR-043': 'IDOR ve istek sınırı için API testleri mevcut. OWASP ZAP raporu açık.',
+    'NFR-043': 'IDOR ve istek sınırı testleri ile [pasif ZAP raporu](../raporlar/zap_pasif.md) mevcut. Kimlik doğrulamalı tarama açık.',
     'NFR-048': 'Docker Compose API, PostgreSQL ve zamanlayıcıyı tanımlıyor. Temiz ortamda tüm servislerin kabul testi açık.',
 }
 
