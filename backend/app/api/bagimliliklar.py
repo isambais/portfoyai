@@ -31,3 +31,14 @@ async def aktif_kullanici(kimlik: HTTPAuthorizationCredentials | None = Depends(
     if k is None or k.status != 'active':
         raise _yetkisiz('Hesap bulunamadı')
     return k
+
+
+def mevcut_oturum(kimlik: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> uuid.UUID | None:
+    """İsteği yapan cihazın oturumu (erişim token'ındaki sid); eski token'larda yoktur."""
+    if kimlik is None:
+        return None
+    try:
+        sid = erisim_token_coz(kimlik.credentials).get('sid')
+        return uuid.UUID(sid) if sid else None
+    except (jwt.InvalidTokenError, ValueError):
+        return None

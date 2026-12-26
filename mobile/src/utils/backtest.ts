@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // UC-29 · FR-072–074: sahte (mock) backtest motoru.
 // Gerçekte bu hesap backend'de, eğitilmiş ajanla ve point-in-time veriyle yapılacak.
 // Burada amaç: ekranın gösterdiği sayıların birbiriyle TUTARLI olması.
@@ -36,9 +37,9 @@ export type StrategyResult = { key: StrategyKey; values: number[]; metrics: Metr
 export function validateParams(p: BacktestParams): string[] {
   const errors: string[] = [];
   if (p.startYear < DATA_FIRST_YEAR || p.endYear > DATA_LAST_YEAR)
-    errors.push(`Tarih aralığı ${DATA_FIRST_YEAR}–${DATA_LAST_YEAR} arasında olmalı.`);
-  if (p.startYear >= p.endYear) errors.push('Başlangıç, bitişten önce olmalı.');
-  if (p.assets.length < 2) errors.push('En az 2 varlık seçmelisin.');
+    errors.push(t('Tarih aralığı {a}–{b} arasında olmalı.', { a: DATA_FIRST_YEAR, b: DATA_LAST_YEAR }));
+  if (p.startYear >= p.endYear) errors.push(t('Başlangıç, bitişten önce olmalı.'));
+  if (p.assets.length < 2) errors.push(t('En az 2 varlık seçmelisin.'));
   return errors;
 }
 

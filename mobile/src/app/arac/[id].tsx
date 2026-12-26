@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,11 +9,11 @@ import { colors, spacing, typography } from '@/theme';
 
 // Simülatör araçları: backtest, ikiz, stres, lab, masraf. Her biri sırayla tasarlanacak.
 const TITLES: Record<string, string> = {
-  backtest: 'Backtest',
-  ikiz: 'Ya şöyle yapsaydım?',
-  stres: 'Stres testi',
-  lab: 'Ajan laboratuvarı',
-  masraf: 'Masraf hesapla',
+  backtest: t('Geçmişte dene'),
+  ikiz: t('Ya şöyle yapsaydım?'),
+  stres: t('Stres testi'),
+  lab: t('Ajan laboratuvarı'),
+  masraf: t('Masraf hesapla'),
 };
 
 export default function ToolScreen() {
@@ -21,8 +22,8 @@ export default function ToolScreen() {
     <View style={styles.screen}>
       <GradientBg />
       <SafeAreaView style={{ flex: 1, padding: spacing.lg, gap: spacing.md }} edges={['top']}>
-        <ScreenHeader title={TITLES[id] ?? 'Araç'} />
-        <Text style={styles.caption}>Bu araç yakında tasarlanacak.</Text>
+        <ScreenHeader title={TITLES[id] ?? t('Araç')} />
+        <Text style={styles.caption}>{t('Bu araç yakında tasarlanacak.')}</Text>
       </SafeAreaView>
     </View>
   );

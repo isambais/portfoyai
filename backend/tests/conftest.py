@@ -84,5 +84,5 @@ def db_var():
 @pytest.fixture
 def temiz_db(db_var):
     """Her test boş tablolarla başlar."""
-    sorgu('TRUNCATE users, consent_documents RESTART IDENTITY CASCADE')
+    sorgu('TRUNCATE users, consent_documents, dividends RESTART IDENTITY CASCADE')
     bildirim.GIDEN.clear()

@@ -47,7 +47,7 @@ def test_emir_bildirimi_ve_okundu(istemci, ali, portfoy):
 
 
 @pytest.mark.db
-def test_oneri_bildirimi_tercihe_uyar(istemci, ali):
+def test_oneri_bildirimi_tercihe_ve_esige_uyar(istemci, ali, monkeypatch):
     istemci.put(f'{B}/ayarlar', headers=ali, json={'oneri': False, 'sessiz_bas': '22:00', 'sessiz_bit': '08:00'}).raise_for_status()
     assert istemci.get(f'{B}/ayarlar', headers=ali).json()['oneri'] is False
     istemci.post(PF, headers=ali, json=dict(ad='Ana', baslangic_sermayesi=100000, varliklar=['THYAO', 'XAU_G', 'USDTRY']))
@@ -56,6 +56,11 @@ def test_oneri_bildirimi_tercihe_uyar(istemci, ali):
     assert istemci.get(B, headers=ali).json()['okunmamis'] == 0                   # öneri bildirimi kapalı
     sorgu("DELETE FROM recommendations")
     istemci.put(f'{B}/ayarlar', headers=ali, json={'oneri': True, 'sessiz_bas': '00:00', 'sessiz_bit': '00:00'}).raise_for_status()
+    with monkeypatch.context() as ayar:
+        ayar.setattr(ayarlar(), 'oneri_bildirim_esigi', 1.1)
+        assert calistir(hepsini_uret) == {'uretildi': 1}
+    assert istemci.get(B, headers=ali).json()['okunmamis'] == 0                   # fark %100, eşik %110
+    sorgu("DELETE FROM recommendations")
     calistir(hepsini_uret)
     b = istemci.get(B, headers=ali).json()['bildirimler'][0]
     assert b['tur'] == 'öneri' and b['baslik'] == 'Yeni öneri: Ana' and b['link'].startswith('/oneri/')
@@ -87,3 +92,16 @@ def test_push_gonderimi(istemci, ali, portfoy):
     sorgu("INSERT INTO notifications (user_id, kind, title, body) SELECT id, 'system', 'c', 'd' FROM users")
     assert asyncio.run(calis()) == {'push': 1, 'yalniz_uygulama': 0, 'hata': 0}
     assert len(istenen) == 1 and b'ExponentPushToken' in istenen[0].content
+
+
+def test_tum_tercihler_ve_sessiz_saat(istemci, ali):  # noqa: F811
+    a = istemci.get(f'{B}/ayarlar', headers=ali).json()
+    assert a['kriz'] and a['kisisel_alarm'] and a['gunluk_ozet'] and a['sessiz'] and a['haftalik_eposta'] is False
+    d = istemci.put(f'{B}/ayarlar', headers=ali, json={'oneri': True, 'sessiz_bas': '22:00', 'sessiz_bit': '08:00',
+                                                         'kriz': False, 'gunluk_ozet': False, 'sessiz': False}).json()
+    assert d['kriz'] is False and d['gunluk_ozet'] is False and d['kisisel_alarm'] is True and d['sessiz'] is False
+    # Gönderilmeyen tercih korunur; sessiz saat yeniden açılınca varsayılan aralık gelir
+    d = istemci.put(f'{B}/ayarlar', headers=ali, json={'oneri': True, 'sessiz_bas': '22:00', 'sessiz_bit': '22:00',
+                                                         'sessiz': True}).json()
+    assert d['kriz'] is False and d['sessiz'] and d['sessiz_bas'].startswith('22:00') and d['sessiz_bit'].startswith('08:00')
+    assert istemci.get(f'{B}/ayarlar', headers=ali).json() == d

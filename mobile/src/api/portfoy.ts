@@ -13,11 +13,11 @@ export type Portfoy = {
 };
 export type PortfoyDetay = Portfoy & { varliklar: string[] };
 export type Varlik = { sembol: string; ad: string; tur: string; sektor: string | null; para_birimi: string };
-export type NakitHareketi = { tur: 'baslangic' | 'ekleme' | 'otomatik_ekleme'; tutar: number; zaman: string };
+export type NakitHareketi = { tur: 'baslangic' | 'ekleme' | 'otomatik_ekleme' | 'aktarim_gelen' | 'aktarim_giden'; tutar: number; zaman: string; kart?: string | null; kart_id?: string | null };
 
 type Ham = Record<string, unknown>;
 const sayi = (v: unknown) => (v === null || v === undefined ? null : Number(v));
-const portfoy = <T extends Portfoy>(h: Ham) => {
+export const portfoy = <T extends Portfoy>(h: Ham) => {
   const o = h.otomatik_para as Ham | null | undefined;
   return {
     ...h,

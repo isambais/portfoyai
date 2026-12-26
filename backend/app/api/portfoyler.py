@@ -15,7 +15,7 @@ from app.api.bagimliliklar import aktif_kullanici
 from app.core.guvenlik import simdi
 from app.core.veritabani import oturum_al
 from app.emir.hesap import bugun
-from app.modeller import Kullanici, NakitHareketi, Portfoy, PortfoyEvreni, Varlik
+from app.modeller import Kullanici, NakitHareketi, Portfoy, PortfoyEvreni, SanalKart, Varlik
 from app.portfoy.otomatik import sonraki_odeme
 
 router = APIRouter(prefix='/api/v1/portfoyler', tags=['portföy'])
@@ -69,9 +69,12 @@ class NakitHareketiYaniti(BaseModel):
     tur: str                    # baslangic | ekleme | otomatik_ekleme
     tutar: Decimal
     zaman: datetime
+    kart: str | None = None     # v1.4: sanal kartla yüklendiyse kartın adı
+    kart_id: uuid.UUID | None = None
 
 
-TURLER = {'initial': 'baslangic', 'topup': 'ekleme', 'auto_topup': 'otomatik_ekleme'}
+TURLER = {'initial': 'baslangic', 'topup': 'ekleme', 'auto_topup': 'otomatik_ekleme',
+          'transfer_in': 'aktarim_gelen', 'transfer_out': 'aktarim_giden'}
 
 
 class PortfoyDetayi(PortfoyOzeti):
@@ -199,9 +202,12 @@ async def otomatik_para_durdur(portfoy_id: uuid.UUID, k: Kullanici = Depends(akt
 async def nakit_hareketleri(portfoy_id: uuid.UUID, k: Kullanici = Depends(aktif_kullanici),
                             db: AsyncSession = Depends(oturum_al)):
     p = await _sahip_olunan(db, portfoy_id, k)
-    sonuc = await db.scalars(select(NakitHareketi).where(NakitHareketi.portfolio_id == p.id)
+    sonuc = await db.execute(select(NakitHareketi, SanalKart.name)
+                             .outerjoin(SanalKart, SanalKart.id == NakitHareketi.card_id)
+                             .where(NakitHareketi.portfolio_id == p.id)
                              .order_by(NakitHareketi.created_at.desc(), NakitHareketi.id))
-    return [NakitHareketiYaniti(tur=TURLER.get(h.kind, h.kind), tutar=h.amount, zaman=h.created_at) for h in sonuc]
+    return [NakitHareketiYaniti(tur=TURLER.get(h.kind, h.kind), tutar=h.amount, zaman=h.created_at, kart=ad,
+                                kart_id=h.card_id) for h, ad in sonuc.all()]
 
 
 @router.put('/{portfoy_id}/varliklar', response_model=PortfoyDetayi,

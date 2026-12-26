@@ -1,4 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t as tx } from '@/i18n';
+import { Ikon } from '@/components/ikon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -36,12 +37,12 @@ export default function ResetScreen() {
   if (step === 1) {
     return (
       <AuthScreen
-        title="Şifreni mi unuttun?"
-        sub="Sorun değil. Sana bir kod gönderelim, yeni şifreni belirle."
+        title={tx('Şifreni mi unuttun?')}
+        sub={tx('Sorun değil. Sana bir kod gönderelim, yeni şifreni belirle.')}
         step={{ now: 1, total: 3, label: 'Kod nereye gitsin?' }}
         footer={
           <PrimaryButton
-            label={busy ? 'Gönderiliyor…' : 'Kod gönder'}
+            label={busy ? tx('Gönderiliyor…') : tx('Kod gönder')}
             onPress={async () => {
               setBusy(true);
               setHata(null);
@@ -63,16 +64,16 @@ export default function ResetScreen() {
           value={kind}
           onChange={setKind}
           options={[
-            { key: 'email', label: 'E-posta', icon: 'mail-outline' },
+            { key: 'email', label: tx('E-posta'), icon: 'mail-outline' },
             { key: 'sms', label: 'SMS', icon: 'chatbubble-outline' },
           ]}
         />
         {kind === 'email' ? (
-          <Field label="Kayıtlı e-postan" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="ornek@mail.com" keyboardType="email-address" autoCapitalize="none" />
+          <Field label={tx('Kayıtlı e-postan')} icon="mail-outline" value={email} onChangeText={setEmail} placeholder="ornek@mail.com" keyboardType="email-address" autoCapitalize="none" />
         ) : (
-          <Field label="Kayıtlı telefonun" icon="call-outline" prefix="+90" value={prettyPhone(phone)} onChangeText={(t) => setPhone(digits(t))} placeholder="5XX XXX XX XX" keyboardType="phone-pad" />
+          <Field label={tx('Kayıtlı telefonun')} icon="call-outline" prefix="+90" value={prettyPhone(phone)} onChangeText={(t) => setPhone(digits(t))} placeholder={tx('5XX XXX XX XX')} keyboardType="phone-pad" />
         )}
-        <InfoBox icon="information-circle-outline">Bu bilgiyle bir hesap varsa birkaç saniye içinde kod gelir.</InfoBox>
+        <InfoBox icon="information-circle-outline">{tx('Bu bilgiyle bir hesap varsa birkaç saniye içinde kod gelir.')}</InfoBox>
         {hata && <InfoBox tone="error" icon="alert-circle">{hata}</InfoBox>}
       </AuthScreen>
     );
@@ -80,7 +81,7 @@ export default function ResetScreen() {
 
   if (step === 2) {
     return (
-      <AuthScreen title="Kodu gir" sub="Gönderdiğimiz 6 haneli kodu yaz." step={{ now: 2, total: 3, label: 'Doğrulama' }} onBack={back}>
+      <AuthScreen title={tx('Kodu gir')} sub={tx('Gönderdiğimiz 6 haneli kodu yaz.')} step={{ now: 2, total: 3, label: tx('Doğrulama') }} onBack={back}>
         <OtpStep
           kind={kind}
           target={target}
@@ -109,13 +110,13 @@ export default function ResetScreen() {
   if (step === 3) {
     return (
       <AuthScreen
-        title="Yeni şifreni belirle"
-        sub="Daha önce kullanmadığın bir şifre seç."
-        step={{ now: 3, total: 3, label: 'Yeni şifre' }}
+        title={tx('Yeni şifreni belirle')}
+        sub={tx('Daha önce kullanmadığın bir şifre seç.')}
+        step={{ now: 3, total: 3, label: tx('Yeni şifre') }}
         onBack={back}
         footer={
           <PrimaryButton
-            label={busy ? 'Kaydediliyor…' : 'Şifreyi değiştir'}
+            label={busy ? tx('Kaydediliyor…') : tx('Şifreyi değiştir')}
             onPress={async () => {
               setBusy(true);
               setHata(null);
@@ -134,17 +135,17 @@ export default function ResetScreen() {
         }
       >
         <View style={{ gap: 8 }}>
-          <Field label="Yeni şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} placeholder="Yeni şifre" secure autoComplete="new-password" />
+          <Field label={tx('Yeni şifre')} icon="lock-closed-outline" value={pass} onChangeText={setPass} placeholder={tx('Yeni şifre')} secure autoComplete="new-password" />
           <Rules rules={passwordRules(pass)} password={pass} />
         </View>
         <Field
-          label="Yeni şifre (tekrar)"
+          label={tx('Yeni şifre (tekrar)')}
           icon="lock-closed-outline"
           value={pass2}
           onChangeText={setPass2}
-          placeholder="Aynı şifreyi tekrar yaz"
+          placeholder={tx('Aynı şifreyi tekrar yaz')}
           secure
-          error={pass2.length > 0 && !match ? 'Şifreler aynı değil' : null}
+          error={pass2.length > 0 && !match ? tx('Şifreler aynı değil') : null}
         />
         {hata && <InfoBox tone="error" icon="alert-circle">{hata}</InfoBox>}
       </AuthScreen>
@@ -154,17 +155,17 @@ export default function ResetScreen() {
   return (
     <AuthScreen
       back={false}
-      title="Şifren değişti"
-      sub="Artık yeni şifrenle giriş yapabilirsin."
-      footer={<PrimaryButton label="Giriş yap" onPress={() => router.replace('/giris')} />}
+      title={tx('Şifren değişti')}
+      sub={tx('Artık yeni şifrenle giriş yapabilirsin.')}
+      footer={<PrimaryButton label={tx('Giriş yap')} onPress={() => router.replace('/giris')} />}
     >
       <View style={styles.badge}>
-        <Ionicons name="key" size={32} color="#FFFFFF" />
+        <Ikon name="key" size={32} color="#FFFFFF" />
       </View>
       <View style={a.card}>
         <View style={a.row}>
-          <Ionicons name="close-circle" size={18} color={colors.negative.text} />
-          <Text style={styles.rowText}>Eski şifren artık çalışmaz.</Text>
+          <Ikon name="close-circle" size={18} color={colors.negative.text} />
+          <Text style={styles.rowText}>{tx('Eski şifren artık çalışmaz.')}</Text>
         </View>
       </View>
     </AuthScreen>

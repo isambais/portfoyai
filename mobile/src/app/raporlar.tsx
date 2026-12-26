@@ -1,329 +1,349 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useId, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { t, YEREL } from '@/i18n';
+import { Ikon } from '@/components/ikon';
+import { Directory } from 'expo-file-system';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useState } from 'react';
+import { Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Uyari } from '@/components/uyari';
+import { ActivityIndicator } from '@/components/yukleniyor';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { ScreenHeader } from '@/components/screen-header';
-import { mockMonthlyReports } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import { bildirimApi, type BildirimAyarlari } from '@/api/bildirim';
+import { hataMetni } from '@/api/istemci';
+import { type AylikRapor, type DisaAktarDonem, type OneCikan, raporApi } from '@/api/rapor';
+import { AssetLogo } from '@/components/asset-logo';
+import { PressScale } from '@/components/motion';
+import { RenkliEkran, renkler, stiller } from '@/components/renkli-ekran';
+import { usePortfoyler } from '@/hooks/use-portfoyler';
+import { colors, karanlik, spacing } from '@/theme';
 import { formatTL0 } from '@/utils/format';
 
-type Report = (typeof mockMonthlyReports)[number];
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+// Raporlarım (FR-051 / FR-052 / FR-117) — sistem tasarımı, mercan rengi: ortada büyük getiri kartı,
+// altında karşılaştırma, AI kararları, öne çıkanlar ve geçmiş aylar. Veriler backend'den (raporlar.py).
+const R = renkler('#FB7185', '#E11D48', '#2A0710', '#FECDD3');
+const S = stiller(R);
+const YES = karanlik ? '#4ADE80' : colors.positive.text;
+const KIR = karanlik ? '#F87171' : colors.negative.text;
+const SARI = karanlik ? '#FBBF24' : colors.warning.text;
 
-const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}%${Math.abs(v).toFixed(1).replace('.', ',')}`;
+const AYLAR = [t('Ocak'), t('Şubat'), t('Mart'), t('Nisan'), t('Mayıs'), t('Haziran'), t('Temmuz'), t('Ağustos'), t('Eylül'), t('Ekim'), t('Kasım'), t('Aralık')];
+const ayAdi = (ay: string) => {
+  const [y, m] = ay.split('-').map(Number);
+  return `${AYLAR[m - 1]} ${y}`;
+};
+// 0.042 → "+%4,2"
+const pct = (v: number | null) =>
+  v === null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}%${Math.abs(v * 100).toFixed(1).replace('.', ',')}`;
 const tl = (v: number) => (v >= 0 ? '+' : '−') + formatTL0(Math.abs(v));
+const kararSayisi = (r: AylikRapor) => r.uygulanan + r.duzenlenen + r.reddedilen;
 
-const RANGES = ['Bu ay', 'Son 3 ay', 'Tümü'] as const;
-const EXPORTS: { key: string; label: string; sub: string; icon: IconName; fr: string }[] = [
-  { key: 'pdf', label: 'Portföy raporu', sub: 'PDF · özet, grafik ve metrikler', icon: 'document-text-outline', fr: 'FR-052' },
-  { key: 'xlsx', label: 'İşlem geçmişi', sub: 'Excel · tüm alım-satımlar', icon: 'grid-outline', fr: 'FR-051' },
-  { key: 'csv', label: 'İşlem geçmişi', sub: 'CSV · başka programlarda açmak için', icon: 'code-download-outline', fr: 'FR-051' },
+// Paylaşılacak kısa özet (WhatsApp, e-posta, not...)
+function ozetMetni(r: AylikRapor) {
+  const satir = [
+    t('PortföyAI · {a} raporu{b}', { a: ayAdi(r.ay), b: r.suruyor ? ' (ay sürüyor)' : '' }),
+    t('Getiri: {a} ({b})', { a: pct(r.getiri), b: tl(r.degisim_tl) }),
+    t('BIST 100: {a} · Enflasyon: {b}', { a: pct(r.xu100_getiri), b: pct(r.enflasyon_getiri) }),
+    t('AI kararları: {a} uygulandı, {b} düzenlendi, {c} reddedildi', { a: r.uygulanan, b: r.duzenlenen, c: r.reddedilen }),
+  ];
+  if (r.en_iyi) satir.push(t('En iyi: {a} {b}', { a: r.en_iyi.ad, b: pct(r.en_iyi.getiri) }));
+  if (r.en_kotu) satir.push(t('En kötü: {a} {b}', { a: r.en_kotu.ad, b: pct(r.en_kotu.getiri) }));
+  satir.push(t('Bu bir simülasyondur; yatırım tavsiyesi değildir.'));
+  return satir.join('\n');
+}
+
+// BIST 100 ile kıyas cümlesi
+function kiyas(r: AylikRapor) {
+  if (r.getiri === null || r.xu100_getiri === null) return null;
+  const fark = (r.getiri - r.xu100_getiri) * 100;
+  const puan = Math.abs(fark).toFixed(1).replace('.', ',');
+  if (Math.abs(fark) < 0.05) return { metin: t('BIST 100 ile aynı getiriyi elde ettin.'), iyi: true };
+  return fark > 0
+    ? { metin: t('BIST 100\'ü {a} puan geçtin.', { a: puan }), iyi: true }
+    : { metin: t('BIST 100\'ün {a} puan gerisinde kaldın.', { a: puan }), iyi: false };
+}
+
+const RANGES: { label: string; donem: DisaAktarDonem }[] = [
+  { label: 'Bu ay', donem: 'bu_ay' },
+  { label: t('Son 3 ay'), donem: 'son_3_ay' },
+  { label: t('Tümü'), donem: 'tumu' },
 ];
+type ExportState = { durum: 'idle' | 'busy' | 'done' | 'error'; mesaj?: string };
 
-// FR-051 / FR-052 / FR-117
 export default function ReportsScreen() {
-  const latest = mockMonthlyReports[0];
-  const [preview, setPreview] = useState<Report | null>(null);
-  const [weekly, setWeekly] = useState(true);
-  const [range, setRange] = useState<(typeof RANGES)[number]>('Bu ay');
-  const [exportState, setExportState] = useState<Record<string, 'idle' | 'busy' | 'done'>>({});
-  const [hero, setHero] = useState({ w: 0, h: 0 });
-  const gid = 'rp' + useId().replace(/:/g, '');
+  const { secili } = usePortfoyler();
+  const [raporlar, setRaporlar] = useState<AylikRapor[] | null>(null); // null: yükleniyor
+  const [hata, setHata] = useState<string | null>(null);
+  const [secilenAy, setSecilenAy] = useState<string | null>(null); // null: en yeni ay
+  const [ayar, setAyar] = useState<BildirimAyarlari | null>(null);
+  const [exp, setExp] = useState<ExportState>({ durum: 'idle' });
 
-  // Dışa aktarma: "hazırlanıyor" → "indirildi" (gerçekte dosya backend'de üretilir)
-  const doExport = (k: string) => {
-    setExportState((s) => ({ ...s, [k]: 'busy' }));
-    setTimeout(() => setExportState((s) => ({ ...s, [k]: 'done' })), 1200);
+  const yukle = useCallback(() => {
+    if (!secili) {
+      setRaporlar([]);
+      return;
+    }
+    setHata(null);
+    raporApi.listele(secili.id).then(setRaporlar, (e) => {
+      setRaporlar([]);
+      setHata(hataMetni(e));
+    });
+  }, [secili?.id]);
+  useFocusEffect(
+    useCallback(() => {
+      yukle();
+      bildirimApi.ayarlar().then(setAyar, () => setAyar(null));
+    }, [yukle]),
+  );
+
+  const r = raporlar?.find((x) => x.ay === secilenAy) ?? raporlar?.[0] ?? null;
+
+  // İşlem geçmişini CSV olarak telefona kaydet: kullanıcı dönemi ve klasörü seçer
+  const disaAktar = async (donem: DisaAktarDonem) => {
+    if (!secili) return;
+    setExp({ durum: 'busy' });
+    try {
+      const d = await raporApi.islemlerCsv(secili.id, donem);
+      if (d.satir === 0) return setExp({ durum: 'error', mesaj: t('Bu dönemde işlem yok.') });
+      try {
+        const klasor = await Directory.pickDirectoryAsync();
+        await klasor.createFile(d.ad, 'text/csv').write(d.icerik);
+        setExp({ durum: 'done', mesaj: t('{a} kaydedildi ({b} satır).', { a: d.ad, b: d.satir }) });
+      } catch {
+        // Klasör seçilemediyse (iOS ya da iptal): metni paylaş menüsüyle gönder
+        await Share.share({ title: d.ad, message: d.icerik });
+        setExp({ durum: 'idle' });
+      }
+    } catch (e) {
+      setExp({ durum: 'error', mesaj: hataMetni(e) });
+    }
+  };
+  const disaAktarSor = () =>
+    Uyari.alert(t('İşlem geçmişini indir'), t('Hangi dönem?'), [
+      ...RANGES.map((x) => ({ text: x.label, onPress: () => disaAktar(x.donem) })),
+      { text: t('Vazgeç'), style: 'cancel' as const },
+    ]);
+
+  const haftalikDegistir = (v: boolean) => {
+    if (!ayar) return;
+    const eski = ayar;
+    setAyar({ ...ayar, haftalik_eposta: v });
+    bildirimApi.ayarKaydet({ ...ayar, haftalik_eposta: v }).then(setAyar, () => setAyar(eski));
   };
 
+  const paylas = r ? (
+    <Pressable onPress={() => Share.share({ message: ozetMetni(r) }).catch(() => {})} hitSlop={10} style={[S.ikonDaire, { width: 38, height: 38 }]} accessibilityLabel={t('Raporu paylaş')}>
+      <Ikon name="share-outline" size={18} color={R.VURGU_ACIK} />
+    </Pressable>
+  ) : undefined;
+
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Raporlarım" />
-          <Text style={styles.lead}>Her ayın özeti, geçmiş raporların ve verilerini dışa aktarma.</Text>
+    <RenkliEkran r={R} baslik={t('Raporlarım')} alt={secili?.ad} sag={paylas}>
+      {raporlar === null ? (
+        <ActivityIndicator style={{ marginVertical: spacing.xl }} color={R.VURGU} />
+      ) : !r ? (
+        <View style={[S.kart, { alignItems: 'center' }]}>
+          <View style={S.ikonDaire}>
+            <Ikon name="document-text-outline" size={20} color={R.VURGU_ACIK} />
+          </View>
+          <Text style={[S.bodyMedium, { fontWeight: '700' }]}>{hata ? t('Raporlar yüklenemedi') : t('Henüz rapor yok')}</Text>
+          <Text style={[S.caption, { textAlign: 'center' }]}>
+            {hata ??
+              (secili ? t('Portföyün ilk iş gününü tamamlayınca ilk aylık raporun burada görünür.') : t('Rapor görmek için önce bir portföy oluştur.'))}
+          </Text>
+          {hata && (
+            <PressScale style={[S.anaBtn, { paddingHorizontal: spacing.lg, alignSelf: 'center' }]} onPress={yukle}>
+              <Ikon name="refresh" size={16} color={R.VURGU_YAZI} />
+              <Text style={S.anaBtnText}>{t('Tekrar dene')}</Text>
+            </PressScale>
+          )}
+        </View>
+      ) : (
+        <>
+          {/* ── Büyük getiri kartı ── */}
+          <View style={[S.kart, { alignItems: 'center', paddingVertical: spacing.lg }]}>
+            <View style={[S.hap, { alignSelf: 'center' }]}>
+              <Text style={S.hapText}>
+                {ayAdi(r.ay).toLocaleUpperCase(YEREL)}
+                {r.suruyor ? ' · AY SÜRÜYOR' : ''}
+              </Text>
+            </View>
+            <Text style={st.big}>{pct(r.getiri)}</Text>
+            <View style={[st.pill, { backgroundColor: (r.degisim_tl >= 0 ? YES : KIR) + '22' }]}>
+              <Text style={[st.pillText, { color: r.degisim_tl >= 0 ? YES : KIR }]}>{tl(r.degisim_tl)} piyasadan</Text>
+            </View>
+            {r.eklenen_tl > 0 && <Text style={[S.caption, { textAlign: 'center' }]}>{t('Eklediğin {a} getiri sayılmadı.', { a: formatTL0(r.eklenen_tl) })}</Text>}
+          </View>
 
-          {/* ── BU AYIN RAPORU ───────────────────── */}
-          <View style={styles.hero} onLayout={(e) => setHero({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-            <Svg width={hero.w} height={hero.h} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor="#0F172A" />
-                  <Stop offset="1" stopColor="#312E81" />
-                </LinearGradient>
-              </Defs>
-              <Rect width={hero.w} height={hero.h} rx={24} fill={`url(#${gid})`} />
-            </Svg>
-            <View style={styles.rowBetween}>
-              <Text style={styles.heroOver}>{latest.month.toLocaleUpperCase('tr-TR')} RAPORU</Text>
-              <View style={styles.newPill}>
-                <Text style={styles.newText}>YENİ</Text>
+          {/* ── Karşılaştırma ── */}
+          <Text style={S.bolum}>{t('Karşılaştırma')}</Text>
+          <View style={S.kart}>
+            <Bars r={r} />
+            {kiyas(r) && (
+              <View style={[S.ozet, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
+                <Ikon name={kiyas(r)!.iyi ? 'trending-up' : 'trending-down'} size={16} color={kiyas(r)!.iyi ? YES : KIR} />
+                <Text style={[S.caption, { flex: 1, color: kiyas(r)!.iyi ? YES : KIR }]}>{kiyas(r)!.metin}</Text>
               </View>
-            </View>
-            <Text style={styles.heroBig}>{pct(latest.ret)}</Text>
-            <Text style={styles.heroSub}>Portföyün bu ay {tl(latest.retTL)} değişti.</Text>
-
-            {/* Kıyas: BIST ve enflasyon */}
-            <View style={styles.cmpRow}>
-              <Compare label="BIST 100" v={latest.bist} mine={latest.ret} />
-              <Compare label="Enflasyon" v={latest.infl} mine={latest.ret} />
-            </View>
-
-            {/* AI kararları */}
-            <View style={styles.decRow}>
-              <Dec n={latest.applied} label="uygulandı" color="#6EE7B7" />
-              <Dec n={latest.edited} label="düzenlendi" color="#FDE68A" />
-              <Dec n={latest.rejected} label="reddedildi" color="#FCA5A5" />
-            </View>
-
-            <View style={styles.heroBtns}>
-              <Pressable style={styles.heroPrimary} onPress={() => setPreview(latest)}>
-                <Ionicons name="eye-outline" size={16} color={colors.primary.pressed} />
-                <Text style={styles.heroPrimaryText}>Raporu aç</Text>
-              </Pressable>
-              <Pressable style={styles.heroGhost} onPress={() => doExport('pdf')}>
-                <Ionicons name="share-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.heroGhostText}>Paylaş</Text>
-              </Pressable>
-            </View>
+            )}
           </View>
 
-          {/* ── GEÇMİŞ RAPORLAR ───────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Geçmiş raporlar</Text>
-            {mockMonthlyReports.slice(1).map((r) => (
-              <Pressable key={r.id} style={styles.histRow} onPress={() => setPreview(r)}>
-                <View style={styles.fileIcon}>
-                  <Ionicons name="document-text" size={18} color={colors.accent.default} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.bodyMedium}>{r.month}</Text>
-                  <Text style={styles.small}>
-                    {r.applied + r.edited + r.rejected} AI kararı · BIST {pct(r.bist)}
-                  </Text>
-                </View>
-                <View style={[styles.retPill, { backgroundColor: r.ret >= 0 ? colors.positive.background : colors.negative.background }]}>
-                  <Text style={[styles.retText, { color: r.ret >= 0 ? colors.positive.text : colors.negative.text }]}>{pct(r.ret)}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.text.secondary} />
-              </Pressable>
-            ))}
+          {/* ── AI kararları ── */}
+          <Text style={S.bolum}>{t('AI kararların')}</Text>
+          <View style={S.kart}>
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Dec n={r.uygulanan} label="uygulandı" color={YES} />
+              <Dec n={r.duzenlenen} label="düzenlendi" color={SARI} />
+              <Dec n={r.reddedilen} label="reddedildi" color={KIR} />
+            </View>
+            {r.kendi_islem > 0 && <Text style={S.caption}>{t('Ayrıca {a} kez kendin al/sat yaptın.', { a: r.kendi_islem })}</Text>}
           </View>
 
-          {/* ── DIŞA AKTAR (FR-051 / FR-052) ───────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Dışa aktar</Text>
-            <View style={styles.segment}>
-              {RANGES.map((r) => (
-                <Pressable key={r} style={[styles.segItem, range === r && styles.segActive]} onPress={() => setRange(r)}>
-                  <Text style={[styles.segText, range === r && styles.segTextActive]}>{r}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {EXPORTS.map((e) => {
-              const st = exportState[e.key] ?? 'idle';
-              return (
-                <Pressable key={e.key} style={styles.expRow} onPress={() => st === 'idle' && doExport(e.key)}>
-                  <View style={styles.fileIcon}>
-                    <Ionicons name={e.icon} size={18} color={colors.accent.default} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium}>{e.label}</Text>
-                    <Text style={styles.small}>{e.sub}</Text>
-                  </View>
-                  <View style={[styles.expBtn, st === 'done' && { backgroundColor: colors.positive.background }]}>
-                    <Ionicons
-                      name={st === 'done' ? 'checkmark' : st === 'busy' ? 'hourglass-outline' : 'download-outline'}
-                      size={16}
-                      color={st === 'done' ? colors.positive.text : colors.text.primary}
-                    />
-                    <Text style={[styles.expText, st === 'done' && { color: colors.positive.text }]}>
-                      {st === 'done' ? 'İndirildi' : st === 'busy' ? 'Hazırlanıyor' : 'İndir'}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-            <Text style={styles.small}>Dosyalar seçtiğin dönem ({range.toLocaleLowerCase('tr-TR')}) için hazırlanır.</Text>
-          </View>
+          {/* ── Öne çıkanlar ── */}
+          {(r.en_iyi || r.en_kotu) && (
+            <>
+              <Text style={S.bolum}>{t('Öne çıkanlar')}</Text>
+              <View style={[S.kart, { paddingVertical: spacing.xs, gap: 0 }]}>
+                {r.en_iyi && <Highlight label={t('En iyi')} o={r.en_iyi} last={!r.en_kotu} />}
+                {r.en_kotu && <Highlight label={t('En kötü')} o={r.en_kotu} last />}
+              </View>
+            </>
+          )}
 
-          {/* ── HAFTALIK E-POSTA (FR-117) ─────────── */}
-          <View style={[styles.glass, styles.mailRow]}>
-            <View style={styles.fileIcon}>
-              <Ionicons name="mail-outline" size={18} color={colors.accent.default} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.bodyMedium}>Haftalık e-posta raporu</Text>
-              <Text style={styles.small}>Her pazartesi 09:00 · performans, risk değişimi ve haftanın takvimi</Text>
-            </View>
-            <Switch value={weekly} onValueChange={setWeekly} trackColor={{ true: colors.accent.default }} />
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+          {/* ── Geçmiş aylar: dokununca üstte o ay açılır ── */}
+          {raporlar.length > 1 && (
+            <>
+              <Text style={S.bolum}>{t('Geçmiş aylar')}</Text>
+              <View style={[S.kart, st.list]}>
+                {raporlar.map((x, i) => {
+                  const on = x.ay === r.ay;
+                  const up = (x.getiri ?? 0) >= 0;
+                  const n = kararSayisi(x);
+                  return (
+                    <Pressable
+                      key={x.ay}
+                      style={[st.listRow, i < raporlar.length - 1 && st.divider, on && { backgroundColor: R.HAFIF(0.08) }]}
+                      onPress={() => setSecilenAy(x.ay)}
+                      accessibilityState={{ selected: on }}
+                    >
+                      <View style={[S.ikonDaire, { width: 36, height: 36 }, !on && { backgroundColor: R.IC }]}>
+                        <Ikon name="document-text-outline" size={18} color={on ? R.VURGU_ACIK : colors.text.secondary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[S.bodyMedium, on && { color: R.VURGU_ACIK, fontWeight: '700' }]}>{ayAdi(x.ay)}</Text>
+                        <Text style={S.caption}>
+                          {x.suruyor ? 'Ay sürüyor · ' : ''}
+                          {x.getiri === null ? t('Kuruluş ayı') : n > 0 ? t('{a} AI kararı', { a: n }) : t('AI kararı yok')}
+                        </Text>
+                      </View>
+                      {x.getiri === null ? (
+                        <Text style={S.caption}>—</Text>
+                      ) : (
+                        <View style={[st.pill, { backgroundColor: (up ? YES : KIR) + '22' }]}>
+                          <Text style={[st.pillText, { color: up ? YES : KIR }]}>{pct(x.getiri)}</Text>
+                        </View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
+        </>
+      )}
 
-      <PreviewSheet report={preview} onClose={() => setPreview(null)} onDownload={() => doExport('pdf')} />
-    </View>
+      {/* ── Dışa aktar + haftalık e-posta ── */}
+      <Text style={S.bolum}>{t('Paylaş ve indir')}</Text>
+      <View style={[S.kart, st.list]}>
+        <Pressable style={[st.listRow, st.divider]} onPress={disaAktarSor} disabled={!secili || exp.durum === 'busy'}>
+          <View style={[S.ikonDaire, { width: 36, height: 36 }]}>
+            <Ikon name="download-outline" size={18} color={R.VURGU_ACIK} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={S.bodyMedium}>{t('İşlem geçmişini indir')}</Text>
+            <Text style={[S.caption, exp.durum === 'error' && { color: KIR }, exp.durum === 'done' && { color: YES }]}>
+              {exp.durum === 'busy' ? t('Hazırlanıyor…') : (exp.mesaj ?? t('CSV · Excel\'de açılır'))}
+            </Text>
+          </View>
+          {exp.durum === 'busy' ? (
+            <ActivityIndicator size="small" color={R.VURGU} />
+          ) : (
+            <Ikon name="chevron-forward" size={16} color={colors.text.secondary} />
+          )}
+        </Pressable>
+        <View style={st.listRow}>
+          <View style={[S.ikonDaire, { width: 36, height: 36 }]}>
+            <Ikon name="mail-outline" size={18} color={R.VURGU_ACIK} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={S.bodyMedium}>{t('Haftalık e-posta')}</Text>
+            <Text style={S.caption}>Her pazartesi 09:00</Text>
+          </View>
+          <Switch value={!!ayar?.haftalik_eposta} onValueChange={haftalikDegistir} disabled={!ayar} trackColor={{ true: R.VURGU }} />
+        </View>
+      </View>
+    </RenkliEkran>
   );
 }
 
 // ── Küçük parçalar ─────────────────────────────────────────────────────
-function Compare({ label, v, mine }: { label: string; v: number; mine: number }) {
-  const ahead = mine >= v;
+function Bars({ r }: { r: AylikRapor }) {
+  const satirlar = [
+    { label: t('Portföyün'), v: r.getiri, color: R.VURGU },
+    { label: 'BIST 100', v: r.xu100_getiri, color: '#94A3B8' },
+    { label: t('Enflasyon'), v: r.enflasyon_getiri, color: '#52525B' },
+  ];
+  const max = Math.max(...satirlar.map((x) => Math.abs(x.v ?? 0)), 0.0001);
   return (
-    <View style={styles.cmp}>
-      <Text style={styles.cmpLabel}>{label}</Text>
-      <Text style={styles.cmpVal}>{pct(v)}</Text>
-      <Text style={[styles.cmpNote, { color: ahead ? '#6EE7B7' : '#FCA5A5' }]}>
-        {ahead ? 'geçtin' : 'geride kaldın'} · {pct(mine - v).replace('%', '')} puan
-      </Text>
+    <View style={{ gap: spacing.sm + 2 }}>
+      {satirlar.map((x) => (
+        <View key={x.label} style={st.barRow}>
+          <Text style={st.barLabel}>{x.label}</Text>
+          <View style={[st.barTrack, { backgroundColor: R.IC }]}>
+            <View style={[st.barFill, { width: `${(Math.abs(x.v ?? 0) / max) * 100}%`, backgroundColor: (x.v ?? 0) < 0 ? KIR : x.color }]} />
+          </View>
+          <Text style={st.barVal}>{pct(x.v)}</Text>
+        </View>
+      ))}
     </View>
   );
 }
+
 function Dec({ n, label, color }: { n: number; label: string; color: string }) {
   return (
-    <View style={styles.dec}>
-      <Text style={[styles.decN, { color }]}>{n}</Text>
-      <Text style={styles.decLabel}>{label}</Text>
+    <View style={[S.ic, { flex: 1, alignItems: 'center' }]}>
+      <Text style={{ fontSize: 22, fontWeight: '800', color }}>{n}</Text>
+      <Text style={S.caption}>{label}</Text>
     </View>
   );
 }
 
-// ── PDF önizleme (FR-052: özet, grafik, metrik tablosu) ────────────────
-function PreviewSheet({ report, onClose, onDownload }: { report: Report | null; onClose: () => void; onDownload: () => void }) {
-  if (!report) return null;
-  const bars = [
-    { label: 'Portföyün', v: report.ret, color: colors.chart[0] },
-    { label: 'BIST 100', v: report.bist, color: colors.chart[1] },
-    { label: 'Enflasyon', v: report.infl, color: '#94A3B8' },
-  ];
-  const max = Math.max(...bars.map((b) => Math.abs(b.v)), 1);
+function Highlight({ label, o, last }: { label: string; o: OneCikan; last?: boolean }) {
+  const up = o.getiri >= 0;
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        {/* "Kâğıt" görünümlü sayfa */}
-        <View style={styles.paper}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.paperBrand}>PortföyAI</Text>
-            <Text style={styles.small}>Aylık rapor</Text>
-          </View>
-          <Text style={styles.paperTitle}>{report.month}</Text>
-          <View style={styles.paperLine} />
-
-          <Text style={styles.paperH}>Özet</Text>
-          <Text style={styles.body}>
-            Portföyün {pct(report.ret)} ({tl(report.retTL)}) değişti. AI {report.applied + report.edited + report.rejected} öneri yaptı;{' '}
-            {report.applied} tanesini uyguladın, {report.edited} tanesini düzenledin, {report.rejected} tanesini reddettin.
-          </Text>
-
-          <Text style={styles.paperH}>Karşılaştırma</Text>
-          {bars.map((b) => (
-            <View key={b.label} style={styles.barRow}>
-              <Text style={styles.barLabel}>{b.label}</Text>
-              <View style={styles.barTrack}>
-                <View style={[styles.barFill, { width: `${(Math.abs(b.v) / max) * 100}%`, backgroundColor: b.v < 0 ? colors.negative.icon : b.color }]} />
-              </View>
-              <Text style={styles.barVal}>{pct(b.v)}</Text>
-            </View>
-          ))}
-
-          <Text style={styles.paperH}>Öne çıkanlar</Text>
-          <View style={styles.kv}>
-            <Text style={styles.small}>En iyi</Text>
-            <Text style={[styles.smallStrong, { color: colors.positive.text }]}>{report.best}</Text>
-          </View>
-          <View style={styles.kv}>
-            <Text style={styles.small}>En kötü</Text>
-            <Text style={[styles.smallStrong, { color: colors.negative.text }]}>{report.worst}</Text>
-          </View>
-          <Text style={styles.paperFoot}>Bu rapor bir simülasyondur; yatırım tavsiyesi değildir.</Text>
-        </View>
-
-        <Pressable
-          style={styles.dlBtn}
-          onPress={() => {
-            onDownload();
-            onClose();
-          }}
-        >
-          <Ionicons name="download-outline" size={16} color={colors.text.inverse} />
-          <Text style={styles.dlText}>PDF OLARAK İNDİR</Text>
-        </Pressable>
+    <View style={[st.hlRow, !last && st.divider]}>
+      <AssetLogo name={o.varlik} size={36} />
+      <View style={{ flex: 1 }}>
+        <Text style={S.caption}>{label}</Text>
+        <Text style={S.bodyMedium} numberOfLines={1}>
+          {o.ad}
+        </Text>
       </View>
-    </Modal>
+      <View style={[st.pill, { backgroundColor: (up ? YES : KIR) + '22' }]}>
+        <Text style={[st.pillText, { color: up ? YES : KIR }]}>{pct(o.getiri)}</Text>
+      </View>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lead: { ...typography.body, color: colors.text.secondary },
-
-  hero: { borderRadius: 24, padding: spacing.lg, gap: spacing.sm, overflow: 'hidden', backgroundColor: '#1E1B4B' },
-  heroOver: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
-  newPill: { backgroundColor: '#34D399', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  newText: { fontSize: 10, fontWeight: '800', color: '#064E3B' },
-  heroBig: { fontSize: 44, fontWeight: '300', color: '#FFFFFF', letterSpacing: -1 },
-  heroSub: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: -4 },
-  cmpRow: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
-  cmp: { flex: 1, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, padding: spacing.sm, gap: 2 },
-  cmpLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)' },
-  cmpVal: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  cmpNote: { fontSize: 11, fontWeight: '600' },
-  decRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, paddingVertical: spacing.sm },
-  dec: { flex: 1, alignItems: 'center' },
-  decN: { fontSize: 22, fontWeight: '700' },
-  decLabel: { fontSize: 11, color: 'rgba(255,255,255,0.6)' },
-  heroBtns: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
-  heroPrimary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingVertical: 13 },
-  heroPrimaryText: { fontSize: 14, fontWeight: '700', color: colors.primary.pressed },
-  heroGhost: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', borderRadius: radius.full, paddingHorizontal: spacing.md },
-  heroGhostText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
-
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  histRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  fileIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
-  retPill: { borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 3 },
-  retText: { fontSize: 12, fontWeight: '700' },
-
-  segment: { flexDirection: 'row', backgroundColor: 'rgba(30,41,59,0.06)', borderRadius: radius.full, padding: 3 },
-  segItem: { flex: 1, alignItems: 'center', paddingVertical: 7, borderRadius: radius.full },
-  segActive: { backgroundColor: colors.primary.pressed },
-  segText: { ...typography.caption, fontWeight: '600', color: colors.text.secondary },
-  segTextActive: { color: colors.text.inverse },
-  expRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  expBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(30,41,59,0.06)', borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 6 },
-  expText: { fontSize: 12, fontWeight: '700', color: colors.text.primary },
-  mailRow: { flexDirection: 'row', alignItems: 'center' },
-
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
-  sheet: { backgroundColor: '#E2E8F0', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 1.5 },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(30,41,59,0.2)' },
-  paper: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: spacing.lg, gap: 8, shadowColor: '#0F172A', shadowOpacity: 0.1, shadowRadius: 10, elevation: 4 },
-  paperBrand: { fontSize: 13, fontWeight: '800', color: colors.accent.default },
-  paperTitle: { fontSize: 22, fontWeight: '700', color: colors.text.primary },
-  paperLine: { height: 2, backgroundColor: colors.accent.default, width: 40, borderRadius: 1 },
-  paperH: { fontSize: 11, fontWeight: '800', letterSpacing: 1, color: colors.text.secondary, marginTop: 6 },
+const st = StyleSheet.create({
+  big: { fontSize: 46, lineHeight: 54, fontWeight: '800', letterSpacing: -1, color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  pillText: { fontSize: 13, fontWeight: '700' },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  barLabel: { width: 72, fontSize: 12, color: colors.text.primary },
-  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: 'rgba(30,41,59,0.06)', overflow: 'hidden' },
-  barFill: { height: 10, borderRadius: 5 },
-  barVal: { width: 48, textAlign: 'right', fontSize: 12, fontWeight: '700', color: colors.text.primary },
-  kv: { flexDirection: 'row', justifyContent: 'space-between' },
-  paperFoot: { fontSize: 10, color: colors.text.secondary, marginTop: 8 },
-  dlBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingVertical: 15 },
-  dlText: { color: colors.text.inverse, fontWeight: '700', letterSpacing: 1 },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  small: { fontSize: 11, color: colors.text.secondary },
-  smallStrong: { fontSize: 11, fontWeight: '700', color: colors.text.primary },
+  barLabel: { width: 76, fontSize: 13, color: colors.text.secondary },
+  barTrack: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4 },
+  barVal: { width: 56, textAlign: 'right', fontSize: 13, fontWeight: '700', color: colors.text.primary },
+  hlRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, paddingVertical: spacing.sm + 2 },
+  list: { padding: 0, gap: 0, overflow: 'hidden' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, paddingHorizontal: spacing.md, paddingVertical: 12 },
+  divider: { borderBottomWidth: 1, borderBottomColor: R.AYRAC },
 });

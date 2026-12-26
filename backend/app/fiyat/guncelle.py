@@ -266,6 +266,12 @@ async def _ana():
         await makro_guncelle()
     except Exception as e:
         print(f'⚠ Makro güncellenemedi ({type(e).__name__}); grafikte enflasyon/Sharpe son bilinen veriyle hesaplanır')
+    print('· Temettüler (haftada bir)…', flush=True)
+    try:
+        from app.fiyat.temettu import _ana as temettu_guncelle
+        await temettu_guncelle()
+    except Exception as e:                                 # noqa: BLE001 — temettü verisi gelmezse zincir devam eder
+        print(f'  ! temettüler güncellenemedi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Otomatik para ekleme…', flush=True)
     # FR-032: vadesi gelen otomatik eklemeler, emirlerden ÖNCE (eklenen para aynı gün kullanılabilsin)
     from app.portfoy.otomatik import _ana as otomatik_para
@@ -280,12 +286,26 @@ async def _ana():
     # Fiyatlar geldi → bekleyen al/sat emirlerini t+1 kapanışıyla gerçekleştir (FR-035)
     from app.emir.gerceklestir import _ana as emirleri_gerceklestir
     await emirleri_gerceklestir()
+    print('· Düzenli yatırım, şartlı emirler, temettü…', flush=True)
+    # Bugünün kapanışıyla: talimat günü gelenler, eşiği geçen şartlı emirler, yeni temettüler → yarın kapanışta emir
+    try:
+        from app.emir.talimatlar import _ana as talimatlar
+        await talimatlar()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! talimatlar çalışmadı: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Yeni öneriler…', flush=True)
     from app.oneri.uret import _ana as oneri_uret
     try:
         await oneri_uret()
     except Exception as e:                                 # noqa: BLE001
         print(f'  ! öneri üretimi hata verdi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
+    print('· Fiyat alarmları…', flush=True)
+    # FR-100: yeni fiyatlarla eşiği geçen kişisel alarmlar çalar (bildirim merkezine yazılır, push aşağıda gider)
+    from app.api.alarmlar import _ana as alarm_kontrol
+    try:
+        await alarm_kontrol()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! fiyat alarmları kontrol edilemedi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
     print('· Bildirimler…', flush=True)
     from app.bildirim.gonder import _ana as bildirim_gonder
     try:
@@ -302,6 +322,14 @@ async def _ana():
     # Emirler uygulandı → portföylerin günlük değerleri (grafik ve risk kartları için)
     from app.portfoy.anlik import _ana as anliklari_yaz
     await anliklari_yaz()
+    print('· Kriz alarmı, günlük özet, haftalık e-posta…', flush=True)
+    # Portföy değerleri yazıldı → bugünün değişimiyle özetler; ardından bunları da gönder
+    try:
+        from app.bildirim.ozetler import _ana as ozetler
+        await ozetler()
+        await bildirim_gonder()
+    except Exception as e:                                 # noqa: BLE001
+        print(f'  ! zamanlı bildirimler üretilemedi: {type(e).__name__}: {e}'.splitlines()[0], flush=True)
 
 
 if __name__ == '__main__':

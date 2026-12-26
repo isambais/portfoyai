@@ -1,104 +1,182 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// UC-34: Günün kartı — uygulamadaki özelliklere bağlı 1 dakikalık kartlar + finans sözlüğü.
+// İçerik ve ilerleme backend'den (config/ogren.json + lesson_progress). Her kart ilgili ekrana götürür.
+import { t, YEREL } from '@/i18n';
+import { router } from 'expo-router';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator } from '@/components/yukleniyor';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { ScreenHeader } from '@/components/screen-header';
-import { mockGlossary, mockLessons } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import { hataMetni } from '@/api/istemci';
+import { type Ogren, type OgrenKart, ogrenApi } from '@/api/ogren';
+import { Ikon } from '@/components/ikon';
+import { RenkliEkran, renkler, stiller } from '@/components/renkli-ekran';
+import { colors } from '@/theme';
 
-// UC-34: 1 dakikalık eğitim kartları + finans sözlüğü (artık sekme değil, Ana Sayfa'dan açılıyor)
+const R = renkler('#FCD34D', '#B45309', '#2A1E02', '#FEF3C7');
+const S = stiller(R);
+
 export default function LearnScreen() {
-  const [open, setOpen] = useState<string | null>(mockLessons[0].id);
-  const [done, setDone] = useState<Set<string>>(new Set());
+  const [veri, setVeri] = useState<Ogren | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const terms = mockGlossary.filter((g) => g.term.toLocaleLowerCase('tr-TR').includes(q.toLocaleLowerCase('tr-TR')));
+  const [tumKartlar, setTumKartlar] = useState(false);
+  const [tumSozluk, setTumSozluk] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setHata(null);
+      ogrenApi.getir().then(setVeri, (e) => setHata(hataMetni(e)));
+    }, []),
+  );
+
+  function isaretle(k: OgrenKart, v: boolean) {
+    setVeri((d) => (d ? { ...d, tamamlanan: d.tamamlanan + (v ? 1 : -1), kartlar: d.kartlar.map((x) => (x.id === k.id ? { ...x, tamamlandi: v } : x)) } : d));
+    (v ? ogrenApi.tamamla(k.id) : ogrenApi.geriAl(k.id)).catch(() => ogrenApi.getir().then(setVeri, () => {}));
+  }
+
+  if (!veri) {
+    return (
+      <RenkliEkran r={R} baslik={t('Öğren')} alt={t('1 dakikalık kartlar')}>
+        {hata ? <Text style={S.hata}>{hata}</Text> : <ActivityIndicator color={R.VURGU} />}
+      </RenkliEkran>
+    );
+  }
+
+  const gunun = veri.kartlar.find((k) => k.id === veri.gunun_karti) ?? veri.kartlar[0];
+  const digerleri = veri.kartlar.filter((k) => k.id !== gunun.id);
+  const toplam = veri.kartlar.length;
+  const terms = veri.sozluk.filter((g) => g.terim.toLocaleLowerCase(YEREL).includes(q.toLocaleLowerCase(YEREL)));
+  // Sayfa uzamasın: önce birkaç tane, "Tümünü gör" ile hepsi. Aramada bütün eşleşenler görünür.
+  const ILK_KART = 3;
+  const ILK_TERIM = 4;
+  const gorunenKartlar = tumKartlar ? digerleri : digerleri.slice(0, ILK_KART);
+  const gorunenTerimler = q || tumSozluk ? terms : terms.slice(0, ILK_TERIM);
+  const Tumu = ({ acik, sayi, onPress }: { acik: boolean; sayi: number; onPress: () => void }) => (
+    <Pressable onPress={onPress} hitSlop={8} style={[S.row, { justifyContent: 'center', paddingVertical: 10 }]}>
+      <Text style={[S.caption, { color: R.VURGU, fontWeight: '700' }]}>{acik ? t('Daha az göster') : t('Tümünü gör ({a})', { a: sayi })}</Text>
+      <Ikon name={acik ? 'chevron-up' : 'chevron-down'} size={14} color={R.VURGU} />
+    </Pressable>
+  );
+
+  const Icerik = ({ k }: { k: OgrenKart }) => (
+    <Animated.View entering={FadeIn.duration(220).reduceMotion(ReduceMotion.System)} style={{ gap: 10 }}>
+      <Text style={S.body}>{k.metin}</Text>
+      <View style={S.ozet}>
+        <Text style={{ fontSize: 10, fontWeight: '800', letterSpacing: 1, color: R.VURGU_ACIK }}>{t('ÖRNEK')}</Text>
+        <Text style={S.body}>{k.ornek}</Text>
+      </View>
+      <Pressable style={[S.ic, { flexDirection: 'row', alignItems: 'center', gap: 10 }]} onPress={() => router.push(k.uygulamada.yol as never)}>
+        <Ikon name="arrow-forward" size={16} color={R.VURGU} />
+        <View style={{ flex: 1 }}>
+          <Text style={S.bodyMedium}>{t('Uygulamada gör: {a}', { a: k.uygulamada.ad })}</Text>
+          <Text style={S.caption}>{k.uygulamada.not_}</Text>
+        </View>
+      </Pressable>
+      {!k.tamamlandi ? (
+        <Pressable style={[S.anaBtn, { paddingVertical: 11 }]} onPress={() => isaretle(k, true)}>
+          <Ikon name="checkmark" size={16} color={R.VURGU_YAZI} />
+          <Text style={S.anaBtnText}>{t('Anladım')}</Text>
+        </Pressable>
+      ) : (
+        <Pressable style={S.row} onPress={() => isaretle(k, false)} hitSlop={6}>
+          <Ikon name="checkmark-circle" size={16} color={colors.positive.text} />
+          <Text style={[S.caption, { color: colors.positive.text, fontWeight: '700' }]}>{t('Tamamlandı')}</Text>
+          <Text style={S.caption}>{t('· geri al')}</Text>
+        </Pressable>
+      )}
+    </Animated.View>
+  );
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ScreenHeader title="Öğren" />
-          <Text style={styles.lead}>1 dakikalık kartlarla finansın temelleri.</Text>
+    <RenkliEkran
+      r={R}
+      baslik={t('Öğren')}
+      alt={t('1 dakikalık kartlarla, uygulamadaki her şeyin mantığı')}
+      sag={
+        <View style={S.hap}>
+          <Text style={S.hapText}>
+            {veri.tamamlanan}/{toplam}
+          </Text>
+        </View>
+      }
+    >
+      {/* ── İlerleme ── */}
+      <View style={{ gap: 6 }}>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: R.HAFIF(0.12), overflow: 'hidden' }}>
+          <View style={{ height: 6, borderRadius: 3, width: `${(veri.tamamlanan / toplam) * 100}%`, backgroundColor: R.VURGU }} />
+        </View>
+        <Text style={S.caption}>{veri.tamamlanan === toplam ? t('Hepsini tamamladın.') : t('{a} kart kaldı', { a: toplam - veri.tamamlanan })}</Text>
+      </View>
 
-          <View style={styles.progress}>
-            <Text style={styles.small}>
-              {done.size}/{mockLessons.length} kart tamamlandı
-            </Text>
-            <View style={styles.track}>
-              <View style={[styles.bar, { width: `${(done.size / mockLessons.length) * 100}%` }]} />
-            </View>
+      {/* ── Günün kartı ── */}
+      <View style={[S.kart, { borderColor: R.HAFIF(0.4) }]}>
+        <View style={S.rowBetween}>
+          <View style={S.hap}>
+            <Text style={S.hapText}>{t('GÜNÜN KARTI')}</Text>
           </View>
+          <Text style={S.caption}>{gunun.dk} dk</Text>
+        </View>
+        <View style={S.satir}>
+          <View style={[S.ikonDaire, { width: 46, height: 46, borderRadius: 23 }]}>
+            <Ikon name={gunun.tamamlandi ? 'checkmark-circle' : 'bulb'} size={22} color={gunun.tamamlandi ? colors.positive.text : R.VURGU} />
+          </View>
+          <Text style={[S.bodyMedium, { flex: 1, fontSize: 18, lineHeight: 24 }]}>{gunun.baslik}</Text>
+        </View>
+        <Icerik k={gunun} />
+      </View>
 
-          {mockLessons.map((l) => {
-            const isOpen = open === l.id;
-            const isDone = done.has(l.id);
-            return (
-              <Pressable key={l.id} style={[styles.glass, isOpen && styles.cardOpen]} onPress={() => setOpen(isOpen ? null : l.id)}>
-                <View style={styles.row}>
-                  <Ionicons name={isDone ? 'checkmark-circle' : 'book-outline'} size={20} color={isDone ? colors.positive.text : colors.accent.default} />
-                  <Text style={[styles.cardHeading, { flex: 1 }]}>{l.title}</Text>
-                  <Text style={styles.small}>{l.minutes} dk</Text>
+      {/* ── Diğer kartlar: tek kartta kısa satırlar ── */}
+      <Text style={S.bolum}>{t('Diğer kartlar')}</Text>
+      <View style={[S.kart, { paddingVertical: 4 }]}>
+        {gorunenKartlar.map((k, i) => {
+          const acik = open === k.id;
+          return (
+            <View key={k.id} style={i > 0 && S.ayrac}>
+              <Pressable style={S.satir} onPress={() => setOpen(acik ? null : k.id)}>
+                <View style={[S.ikonDaire, { width: 34, height: 34 }, k.tamamlandi && { backgroundColor: 'rgba(52,211,153,0.14)' }]}>
+                  <Ikon name={k.tamamlandi ? 'checkmark-circle' : 'bulb'} size={16} color={k.tamamlandi ? colors.positive.text : R.VURGU} />
                 </View>
-                {isOpen && (
-                  <>
-                    <Text style={styles.body}>{l.body}</Text>
-                    <View style={styles.example}>
-                      <Text style={styles.exampleLabel}>ÖRNEK</Text>
-                      <Text style={styles.body}>{l.example}</Text>
-                    </View>
-                    {!isDone && (
-                      <Pressable style={styles.doneBtn} onPress={() => setDone(new Set([...done, l.id]))}>
-                        <Text style={styles.doneText}>ANLADIM</Text>
-                      </Pressable>
-                    )}
-                  </>
-                )}
+                <Text style={[S.bodyMedium, { flex: 1 }]} numberOfLines={acik ? 3 : 1}>
+                  {k.baslik}
+                </Text>
+                <Ikon name={acik ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text.secondary} />
               </Pressable>
-            );
-          })}
-
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Finans sözlüğü</Text>
-            <View style={styles.search}>
-              <Ionicons name="search" size={16} color={colors.text.secondary} />
-              <TextInput style={styles.searchInput} value={q} onChangeText={setQ} placeholder="Terim ara" placeholderTextColor={colors.text.secondary} />
+              {acik && (
+                <View style={{ paddingBottom: 12 }}>
+                  <Icerik k={k} />
+                </View>
+              )}
             </View>
-            {terms.map((g) => (
-              <View key={g.term} style={styles.term}>
-                <Text style={styles.bodyMedium}>{g.term}</Text>
-                <Text style={styles.small}>{g.meaning}</Text>
-              </View>
-            ))}
-            {terms.length === 0 && <Text style={styles.small}>Bulunamadı.</Text>}
+          );
+        })}
+        {digerleri.length > ILK_KART && <Tumu acik={tumKartlar} sayi={digerleri.length} onPress={() => setTumKartlar(!tumKartlar)} />}
+      </View>
+
+      {/* ── Sözlük ── */}
+      <Text style={S.bolum}>{t('Finans sözlüğü')}</Text>
+      <View style={S.kart}>
+        <View style={[S.ic, { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2, borderRadius: 999, borderColor: R.HAFIF(0.25) }]}>
+          <Ikon name="search" size={16} color={colors.text.secondary} />
+          <TextInput
+            style={{ flex: 1, paddingVertical: 10, fontSize: 14, color: colors.text.primary }}
+            value={q}
+            onChangeText={setQ}
+            placeholder={t('{a} terim içinde ara', { a: veri.sozluk.length })}
+            placeholderTextColor={colors.text.secondary}
+          />
+        </View>
+        {gorunenTerimler.map((g, i) => (
+          <View key={g.terim} style={[{ paddingVertical: 10, gap: 2 }, i > 0 && S.ayrac]}>
+            <Text style={S.bodyMedium}>{g.terim}</Text>
+            <Text style={S.caption}>{g.anlam}</Text>
           </View>
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+        ))}
+        {terms.length === 0 && <Text style={S.caption}>{t('Bulunamadı.')}</Text>}
+        {!q && terms.length > ILK_TERIM && <Tumu acik={tumSozluk} sayi={terms.length} onPress={() => setTumSozluk(!tumSozluk)} />}
+      </View>
+    </RenkliEkran>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  lead: { ...typography.body, color: colors.text.secondary },
-  progress: { gap: 6 },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.08)', overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.positive.text },
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardOpen: { backgroundColor: '#FFFFFF', borderColor: colors.accent.default },
-  cardHeading: { ...typography.bodyMedium, fontSize: 16, color: colors.text.primary },
-  example: { backgroundColor: colors.accent.light, borderRadius: radius.md, padding: spacing.sm, gap: 2 },
-  exampleLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1, color: colors.accent.default },
-  doneBtn: { alignSelf: 'flex-start', backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 8 },
-  doneText: { color: colors.text.inverse, fontWeight: '700', fontSize: 12, letterSpacing: 0.8 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: colors.edge, borderRadius: radius.full, paddingHorizontal: spacing.md },
-  searchInput: { flex: 1, paddingVertical: 9, fontSize: 14, color: colors.text.primary, outlineWidth: 0 },
-  term: { borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm, gap: 2 },
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  small: { fontSize: 11, color: colors.text.secondary },
-});

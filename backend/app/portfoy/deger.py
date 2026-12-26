@@ -71,6 +71,19 @@ async def gunluk_degerler(db: AsyncSession, p: Portfoy) -> list[dict]:
         nakit_d[g] += h.amount
         if h.kind != 'initial':
             akis_d[g] += h.amount              # başlangıç sermayesi ilk günün değeridir, akış değil
+    # v1.16: hediye — gönderende miktar düşer, alıcıda artar; ikisinde de değer akışı (kazanç değil)
+    hediye = (await db.execute(text(
+        'SELECT created_at, asset_id, quantity, price_try, from_portfolio_id = :p AS giden FROM gifts '
+        'WHERE from_portfolio_id = :p OR to_portfolio_id = :p'), {'p': p.id})).all()
+    for zaman, a, q, f, giden in hediye:
+        g = _gun(zaman)
+        miktar_d[g][a] += -q if giden else q
+        akis_d[g] += -(q * f) if giden else q * f
+    ek_varlik = {a for _, a, _, _, _ in hediye}
+    # v1.15: nakde eklenen temettüler nakit artırır ama eklenen para (akış) sayılmaz → getiridir
+    for paid_at, tutar in (await db.execute(text(
+            'SELECT paid_at, amount_try FROM dividend_payments WHERE portfolio_id = :p'), {'p': p.id})).all():
+        nakit_d[_gun(paid_at)] += tutar
     for i, g in islem:
         brut = (i.quantity * i.price_try).quantize(KURUS, rounding=ROUND_HALF_UP)
         ucret = i.commission_try + i.slippage_try + i.tax_try
@@ -81,6 +94,9 @@ async def gunluk_degerler(db: AsyncSession, p: Portfoy) -> list[dict]:
             nakit_d[g] += brut - ucret
             miktar_d[g][i.asset_id] -= i.quantity
 
+    for a in sorted(ek_varlik - set(varliklar)):          # yalnız hediyeyle gelen varlıkların fiyatı da gerekir
+        varliklar.append(a)
+        fiyat.update(await _fiyat_serisi(db, [a], bas))
     olay_gunleri = sorted(set(nakit_d) | set(miktar_d))
     nakit, miktar, sonuc = Decimal('0'), defaultdict(Decimal), []
     imlec = {a: 0 for a in varliklar}

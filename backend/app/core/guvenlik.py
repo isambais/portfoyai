@@ -121,9 +121,12 @@ def kod_ozeti(kod: str, kullanici_id: uuid.UUID, amac: str) -> str:
 
 
 # ── Token'lar (FR-010, NFR-011) ───────────────────────────────────────────────
-def erisim_token_uret(kullanici_id: uuid.UUID, rol: str, sure: timedelta = ERISIM_SURESI) -> str:
+def erisim_token_uret(kullanici_id: uuid.UUID, rol: str, sure: timedelta = ERISIM_SURESI, oturum: uuid.UUID | None = None) -> str:
     t = simdi()
-    return jwt.encode({'sub': str(kullanici_id), 'rol': rol, 'tur': 'erisim', 'iat': t, 'exp': t + sure},
+    veri = {'sub': str(kullanici_id), 'rol': rol, 'tur': 'erisim', 'iat': t, 'exp': t + sure}
+    if oturum:
+        veri['sid'] = str(oturum)                                 # hangi oturumdan: "Bu cihaz" ayrımı için
+    return jwt.encode(veri,
                       _anahtar('jwt_anahtari'), algorithm='HS256')
 
 

@@ -1,45 +1,83 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useId, useState } from 'react';
+import { t as tx, YEREL } from '@/i18n';
+import { Ikon, type IkonAdi, KUTUSUZ } from '@/components/ikon';
+import { router } from 'expo-router';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { UyariAlani } from '@/components/uyari';
+import { ActivityIndicator } from '@/components/yukleniyor';
 
 import { hataMetni } from '@/api/istemci';
+import { EN_FAZLA_KART, kartApi, type SanalKart } from '@/api/kart';
 import { type NakitHareketi, portfoyApi } from '@/api/portfoy';
-import { GradientBg } from '@/components/gradient-bg';
-import { AddPayCard, PayCard } from '@/components/pay-card';
-import { ScreenHeader } from '@/components/screen-header';
-import { mockAutoDeposit, mockSavedCards } from '@/data/mock';
+import { PressScale } from '@/components/motion';
+import { KartEkle, KartGorunum } from '@/components/sanal-kart';
+import { RenkliEkran, renkler, stiller } from '@/components/renkli-ekran';
 import { portfoyGuncelle, usePortfoyler } from '@/hooks/use-portfoyler';
-import { colors, radius, spacing, typography } from '@/theme';
-import { formatTL0, splitMoney } from '@/utils/format';
+import { colors, karanlik, spacing, typography } from '@/theme';
+import { formatTL0, formatTLK, splitMoney, tutarGoster, tutarHam, tutarSayi, tutarTemizle } from '@/utils/format';
 
+// Cüzdan (UC-13 · FR-031, FR-032) — sistem tasarımı, şeftali rengi: bakiye + para ekle kartı, otomatik ekleme, kartlarım, hareketler.
+// Hepsi backend'den: portföyün nakdi, /para-ekle, /otomatik-para, /nakit-hareketleri.
+
+type IconName = IkonAdi;
 const AMOUNTS = [1000, 5000, 10000, 25000];
-const MAX_AMOUNT = 1_000_000; // tek seferde en fazla ₺1.000.000 (gerçekçi sınır)
+const R = renkler('#FDBA74', '#EA580C', '#2B1505', '#FFEDD5');
+const S = stiller(R);
+const YES = karanlik ? '#4ADE80' : colors.positive.text;
+const KIR = karanlik ? '#F87171' : colors.negative.text;
+const SON = 3; // Cüzdan'da gösterilen son hareket sayısı; kalanı "Tümü" sayfasında
+const MAX_AMOUNT = 1_000_000; // backend sınırıyla aynı (EN_FAZLA_EKLEME)
+const HAREKET: Record<NakitHareketi['tur'], { ad: string; icon: IconName }> = {
+  baslangic: { ad: tx('Başlangıç parası'), icon: 'flag-outline' },
+  ekleme: { ad: tx('Para ekleme'), icon: 'add' },
+  otomatik_ekleme: { ad: tx('Otomatik ekleme'), icon: 'repeat' },
+  aktarim_gelen: { ad: tx('Portföyden gelen'), icon: 'arrow-down' },
+  aktarim_giden: { ad: tx('Portföye aktarılan'), icon: 'arrow-up' },
+};
+const tarih = (iso: string) => new Date(iso.length === 10 ? iso + 'T12:00:00' : iso).toLocaleDateString(YEREL, { day: 'numeric', month: 'long', year: 'numeric' });
 
-// UC-13: sanal cüzdan (FR-031, FR-032) + Kartlarım (gelecek özellik demosu)
 export default function WalletScreen() {
-  // FR-031: bakiye ve geçmiş seçili sanal portföyden (backend)
   const { secili } = usePortfoyler();
-  const balance = secili?.nakit ?? 0;
-  const [history, setHistory] = useState<NakitHareketi[]>([]);
+  const [history, setHistory] = useState<NakitHareketi[] | null>(null); // null: yükleniyor
+  const [amountText, setAmountText] = useState('5000');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false); // otomatik ekleme düzenleme sayfası
+  const [kartlar, setKartlar] = useState<SanalKart[]>([]); // Kartlarım (v1.4)
+  const [kartHata, setKartHata] = useState<string | null>(null);
+
   useEffect(() => {
-    if (secili) portfoyApi.hareketler(secili.id).then(setHistory, (e) => setError(hataMetni(e)));
-  }, [secili?.id, secili?.nakit]);
-  // Tutarı yazı olarak tutuyoruz (kullanıcı yazıyor), sayıyı ondan türetiyoruz
-  const [amountText, setAmountText] = useState('5000');
-  const amount = Number(amountText) || 0;
+    if (!secili) return setHistory([]);
+    portfoyApi.hareketler(secili.id).then(setHistory, (e) => {
+      setHistory([]);
+      setError(hataMetni(e));
+    });
+  }, [secili?.id, secili?.nakit, secili?.otomatik_para?.tutar]);
+  // Kartlar başka ekranlarda değişebilir (detay, tasarım) → ekrana her dönüşte yenile
+  useFocusEffect(
+    useCallback(() => {
+      if (!secili || secili.tur === 'gerçek') return setKartlar([]);
+      kartApi.listele(secili.id).then(
+        (l) => {
+          setKartlar(l);
+          setKartHata(null);
+        },
+        (e) => {
+          setKartlar([]);
+          setKartHata(hataMetni(e));
+        },
+      );
+    }, [secili?.id, secili?.nakit]),
+  );
+
+  const amount = tutarSayi(amountText); // kuruşlu olabilir: "1234,50"
   const tooBig = amount > MAX_AMOUNT;
   const valid = amount > 0 && !tooBig;
-  const [cards, setCards] = useState(mockSavedCards);
-  const [cardSheet, setCardSheet] = useState(false);
-  // Android'de SVG'nin "100%" boyutu güvenilir değil → kartın gerçek boyutunu ölçüp veriyoruz
-  const [cardSize, setCardSize] = useState({ w: 0, h: 0 });
-  const gradId = 'vcard' + useId().replace(/:/g, '');
-
-  const b = splitMoney(balance);
+  const b = splitMoney(secili?.nakit ?? 0);
+  const toplam = (history ?? []).reduce((s, h) => s + h.tutar, 0);
+  const oto = secili?.otomatik_para ?? null;
+  const sanal = secili?.tur !== 'gerçek';
 
   // FR-031: tek seferlik sanal para ekle → bakiyeye yansır ve geçmişe yazılır
   const addVirtual = async () => {
@@ -47,259 +85,282 @@ export default function WalletScreen() {
     setBusy(true);
     setError(null);
     try {
-      portfoyGuncelle(await portfoyApi.paraEkle(secili.id, amount)); // bakiye ve geçmiş kendiliğinden yenilenir
+      portfoyGuncelle(await portfoyApi.paraEkle(secili.id, amount));
     } catch (e) {
       setError(hataMetni(e));
     } finally {
       setBusy(false);
     }
   };
-  const NOT: Record<NakitHareketi['tur'], string> = { baslangic: 'Başlangıç sermayesi', ekleme: 'Tek seferlik ekleme', otomatik_ekleme: 'Otomatik aylık ekleme' };
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Cüzdan" />
+    <>
+      <RenkliEkran r={R} baslik={tx('Cüzdan')} alt={secili?.ad ?? tx('Portföy yok')}>
+        {/* ── Bakiye + para ekle (tek kart) ── */}
+        <View style={[S.kart, { gap: spacing.sm + 4 }]}>
+          <View style={S.rowBetween}>
+            <View style={S.hap}>
+              <Text style={S.hapText}>{tx('YATIRIMA HAZIR PARA')}</Text>
+            </View>
+            <View style={[styles.tag, { borderColor: R.HAFIF(0.3) }]}>
+              <Text style={[styles.tagText, { color: R.VURGU_ACIK }]}>{sanal ? 'SANAL' : tx('GERÇEK')}</Text>
+            </View>
+          </View>
+          <View style={styles.valueRow}>
+            <Text style={styles.big}>{b.main}</Text>
+            <Text style={styles.cents}>{b.cents}</Text>
+          </View>
+          {history && history.length > 0 && <Text style={[S.caption, { marginTop: -6 }]}>Toplam eklenen {formatTLK(toplam)}</Text>}
 
-          {/* ── SANAL KART ─────────────────────────────── */}
-          <View
-            style={styles.vcard}
-            onLayout={(e) => setCardSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-          >
-            <Svg width={cardSize.w} height={cardSize.h} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor="#1E1B4B" />
-                  <Stop offset="1" stopColor="#4F46E5" />
-                </LinearGradient>
-              </Defs>
-              <Rect width={cardSize.w} height={cardSize.h} rx={20} fill={`url(#${gradId})`} />
-            </Svg>
-            <View style={styles.rowBetween}>
-              <Text style={styles.vcardBrand}>PortföyAI</Text>
-              <View style={styles.vcardTag}>
-                <Text style={styles.vcardTagText}>SANAL</Text>
+          {sanal && secili && (
+            <>
+              <View style={S.ayrac} />
+              <View style={[styles.input, { borderColor: tooBig ? KIR : R.HAFIF(0.25), backgroundColor: R.IC }]}>
+                <Text style={styles.prefix}>₺</Text>
+                <TextInput
+                  style={styles.inputText}
+                  value={tutarGoster(amountText)}
+                  onChangeText={(t) => setAmountText(tutarTemizle(t, 7))}
+                  keyboardType="decimal-pad"
+                  placeholder={tx('Tutar yaz')}
+                  placeholderTextColor={colors.text.secondary}
+                  maxLength={13}
+                  accessibilityLabel={tx('Eklenecek tutar')}
+                />
+                {amountText !== '' && (
+                  <Pressable onPress={() => setAmountText('')} hitSlop={10} accessibilityLabel={tx('Tutarı sil')}>
+                    <Ikon name="close-circle" size={20} color={colors.text.secondary} />
+                  </Pressable>
+                )}
               </View>
-            </View>
-            <Text style={styles.vcardLabel}>Sanal bakiye · {secili?.ad ?? 'portföy yok'}</Text>
-            <View style={styles.valueRow}>
-              <Text style={styles.vcardNumber}>{b.main}</Text>
-              <Text style={styles.vcardCents}>{b.cents}</Text>
-            </View>
-            <Text style={styles.vcardNote}>Gerçek para değildir · Sadece öğrenme ve deneme içindir</Text>
-          </View>
-
-          {/* ── SANAL PARA EKLE (FR-031) ───────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Sanal para ekle</Text>
-            {/* İstediğin tutarı yaz: sadece rakam kabul edilir, binlik nokta otomatik */}
-            <View style={[styles.amountBox, tooBig && { borderColor: colors.negative.text }]}>
-              <Text style={styles.amountPrefix}>₺</Text>
-              <TextInput
-                style={styles.amountInput}
-                value={amountText ? new Intl.NumberFormat('tr-TR').format(amount) : ''}
-                onChangeText={(t) => setAmountText(t.replace(/\D/g, '').replace(/^0+/, '').slice(0, 8))}
-                keyboardType="number-pad"
-                placeholder="0"
-                placeholderTextColor={colors.text.secondary}
-                maxLength={11}
-              />
-              {amountText !== '' && (
-                <Pressable onPress={() => setAmountText('')} hitSlop={10}>
-                  <Ionicons name="close-circle" size={22} color={colors.text.secondary} />
-                </Pressable>
-              )}
-            </View>
-            {tooBig && <Text style={styles.error}>Tek seferde en fazla {formatTL0(MAX_AMOUNT)} ekleyebilirsin.</Text>}
-            <Text style={styles.caption}>ya da hızlı seç:</Text>
-            <View style={styles.chips}>
-              {AMOUNTS.map((a) => (
-                <Pressable key={a} onPress={() => setAmountText(String(a))} style={[styles.chip, amount === a && styles.chipActive]}>
-                  <Text style={[styles.chipText, amount === a && { color: colors.text.inverse }]}>{formatTL0(a)}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable style={[styles.primaryPill, (!valid || !secili || busy) && styles.disabled]} onPress={addVirtual} disabled={!valid || !secili || busy}>
-              <Text style={styles.primaryPillText}>
-                {!secili ? 'ÖNCE PORTFÖY OLUŞTUR' : busy ? 'EKLENİYOR…' : valid ? `${formatTL0(amount)} SANAL PARA EKLE` : tooBig ? 'TUTAR ÇOK BÜYÜK' : 'TUTAR GİR'}
-              </Text>
-            </Pressable>
-            {error && <Text style={styles.error}>{error}</Text>}
-            <Text style={styles.caption}>Eklenen para bir sonraki öneride portföyüne dağıtılır.</Text>
-          </View>
-
-          {/* ── OTOMATİK PLAN (FR-032) ─────────────────── */}
-          <View style={[styles.glass, styles.rowCard]}>
-            <View style={styles.iconCircle}>
-              <Ionicons name="repeat" size={18} color={colors.accent.default} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.bodyMedium}>
-                Her ayın {mockAutoDeposit.day}'inde {formatTL0(mockAutoDeposit.amount)}
-              </Text>
-              <Text style={styles.caption}>Sonraki: {mockAutoDeposit.next}</Text>
-            </View>
-            <Text style={styles.link}>Düzenle</Text>
-          </View>
-
-          {/* ── KARTLARIM (GELECEK ÖZELLİK · DEMO) ─────── */}
-          <View style={styles.glass}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardHeading}>Kartlarım</Text>
-              <View style={styles.demoTag}>
-                <Text style={styles.demoTagText}>GELECEK ÖZELLİK · DEMO</Text>
+              <View style={styles.chips}>
+                {AMOUNTS.map((a) => (
+                  <Pressable key={a} onPress={() => setAmountText(String(a))} style={[S.chip, { flex: 1, alignItems: 'center', paddingHorizontal: 0 }, amount === a && S.chipOn]}>
+                    <Text style={[S.chipText, amount === a && S.chipTextOn]}>{formatTL0(a)}</Text>
+                  </Pressable>
+                ))}
               </View>
-            </View>
-            <Text style={styles.caption}>
-              Uygulama gerçekten yayınlansaydı kartla para yükleme böyle çalışırdı. Şu an gerçek ödeme yapılmaz.
-            </Text>
-            {/* yatay kart şeridi: kartlar + sonda "Kart ekle" */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.cardStrip}
-              style={styles.cardStripOuter}
-            >
-              {cards.map((c, i) => (
-                <PayCard key={c.id} index={i} label={c.label} last4={c.last4} expiry={c.expiry} loaded={c.loaded} />
-              ))}
-              <Pressable onPress={() => setCardSheet(true)}>
-                <AddPayCard />
-              </Pressable>
-            </ScrollView>
-            <Text style={styles.caption}>Kartın banka bakiyesini göremeyiz; kartta yazan, o kartla yüklediğin toplam.</Text>
-            <View style={[styles.ghostPill, styles.disabled]}>
-              <Ionicons name="card-outline" size={16} color={colors.text.primary} />
-              <Text style={styles.ghostPillText}>KARTLA YÜKLE</Text>
-            </View>
-          </View>
-
-          {/* ── GEÇMİŞ ─────────────────────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Eklenen paralar</Text>
-            {history.length === 0 && <Text style={styles.caption}>Henüz hareket yok.</Text>}
-            {history.map((h, i) => (
-              <View key={i} style={styles.rowBetween}>
-                <View>
-                  <Text style={styles.body}>{NOT[h.tur]}</Text>
-                  <Text style={styles.caption}>{new Date(h.zaman).toLocaleDateString('tr-TR')}</Text>
-                </View>
-                <Text style={[styles.bodyMedium, { color: colors.positive.text }]}>+{formatTL0(h.tutar)}</Text>
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-
-      {/* ── KART EKLE: gerçek dünyadaki doğru akış (tokenizasyon) ── */}
-      <Modal visible={cardSheet} transparent animationType="slide" onRequestClose={() => setCardSheet(false)}>
-        <Pressable style={styles.overlay} onPress={() => setCardSheet(false)} />
-        <View style={styles.sheet}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.cardHeading}>Kart nasıl eklenir?</Text>
-          {[
-            ['lock-closed-outline', 'Lisanslı ödeme kuruluşunun güvenli sayfası açılır.'],
-            ['card-outline', 'Kart bilgilerini o sayfaya girersin. PortföyAI kart numaranı hiç görmez.'],
-            ['key-outline', 'Bize sadece son 4 hane ve bir "token" döner. Ödemeler bu token ile yapılır.'],
-            ['business-outline', 'Para, lisanslı aracı kurumdaki hesabına gider. PortföyAI parayı tutmaz.'],
-          ].map(([icon, text], i) => (
-            <View key={i} style={styles.step}>
-              <View style={styles.iconCircle}>
-                <Ionicons name={icon as 'key-outline'} size={18} color={colors.accent.default} />
-              </View>
-              <Text style={[styles.body, { flex: 1 }]}>{text}</Text>
-            </View>
-          ))}
-          <Pressable
-            style={styles.primaryPill}
-            onPress={() => {
-              setCards([...cards, { id: `tok_demo_${cards.length + 1}`, label: 'Kredi kartı', last4: '1881', expiry: '11/30', loaded: 0 }]);
-              setCardSheet(false);
-            }}
-          >
-            <Text style={styles.primaryPillText}>DEMO KART EKLE</Text>
-          </Pressable>
-          <Text style={styles.caption}>Demo: gerçek kart bilgisi istenmez, örnek bir kart eklenir.</Text>
+              {tooBig && <Text style={S.hata}>Tek seferde en fazla {formatTL0(MAX_AMOUNT)} ekleyebilirsin.</Text>}
+              <PressScale style={[S.anaBtn, (!valid || busy) && S.pasif]} onPress={addVirtual} disabled={!valid || busy}>
+                {busy ? <ActivityIndicator color={R.VURGU_YAZI} /> : <Ikon name="add" size={18} color={R.VURGU_YAZI} />}
+                <Text style={S.anaBtnText}>{busy ? tx('Ekleniyor…') : valid ? tx('{a} ekle', { a: formatTLK(amount) }) : tooBig ? tx('Tutar çok büyük') : tx('Tutar gir')}</Text>
+              </PressScale>
+              {error && <Text style={S.hata}>{error}</Text>}
+              <Text style={[S.caption, { textAlign: 'center' }]}>{tx('Eklenen para bir sonraki öneride portföyüne dağıtılır.')}</Text>
+            </>
+          )}
         </View>
+
+        {/* ── Otomatik ekleme (FR-032) ── */}
+        {sanal && secili && (
+          <Pressable style={[S.kart, styles.list]} onPress={() => setSheet(true)}>
+            <View style={styles.listRow}>
+              <View style={[S.ikonDaire, KUTUSUZ]}>
+                <Ikon name="repeat" size={18} color={R.VURGU_ACIK} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={S.bodyMedium}>{oto ? tx('Her ayın {a}\'inde {b}', { a: oto.gun, b: formatTLK(oto.tutar) }) : tx('Otomatik ekleme kapalı')}</Text>
+                <Text style={S.caption}>{oto ? tx('Sonraki: {a}', { a: tarih(oto.sonraki) }) : tx('Her ay kendiliğinden para eklensin')}</Text>
+              </View>
+              <View style={S.hap}>
+                <Text style={S.hapText}>{oto ? tx('Düzenle') : tx('Kur')}</Text>
+              </View>
+            </View>
+          </Pressable>
+        )}
+
+        {/* ── Kartlarım (v1.4): sanal parayı ceplere ayır; gerçek kart değil ── */}
+        {sanal && secili && (
+          <>
+            <View style={S.rowBetween}>
+              <Text style={S.bolum}>{tx('Kartlarım')}</Text>
+              <Text style={[S.caption, { marginTop: spacing.sm }]}>
+                {kartlar.length}/{EN_FAZLA_KART}
+              </Text>
+            </View>
+            {kartHata && <Text style={S.hata}>{tx('Kartlar yüklenemedi: {a}', { a: kartHata })}</Text>}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.kartlar} style={styles.kartlarDis}>
+              {kartlar.map((k) => (
+                <PressScale
+                  key={k.id}
+                  scaleTo={0.97}
+                  onPress={() => router.push({ pathname: '/kart/[id]', params: { id: k.id } })}
+                  accessibilityLabel={tx('{a} kartı, yüklenen {b}{c}', { a: k.ad, b: formatTL0(k.yuklenen), c: k.aktif ? '' : ', kullanıma kapalı' })}
+                >
+                  <KartGorunum ad={k.ad} renk={k.renk} tasarim={k.tasarim} ag={k.ag} son4={k.son4} yuklenen={k.yuklenen} kapali={!k.aktif} />
+                </PressScale>
+              ))}
+              {kartlar.length < EN_FAZLA_KART && <KartEkle onPress={() => router.push('/kart/yeni')} />}
+            </ScrollView>
+          </>
+        )}
+
+        {/* ── Hareketler ── */}
+        <View style={S.rowBetween}>
+          <Text style={S.bolum}>{tx('Hareketler')}</Text>
+          {history && history.length > SON && (
+            <Pressable onPress={() => router.push('/cuzdan-hareketler')} hitSlop={10} accessibilityLabel={tx('Bütün hareketler')} style={{ marginTop: spacing.sm }}>
+              <Text style={[S.caption, { color: R.VURGU_ACIK, fontWeight: '700' }]}>{tx('Tümü ({a})', { a: history.length })}</Text>
+            </Pressable>
+          )}
+        </View>
+        <View style={[S.kart, styles.list]}>
+          {history === null ? (
+            <ActivityIndicator style={{ margin: spacing.lg }} color={R.VURGU} />
+          ) : history.length === 0 ? (
+            <Text style={[S.caption, { padding: spacing.md }]}>{tx('Henüz hareket yok.')}</Text>
+          ) : (
+            history.slice(0, SON).map((h, i, son) => {
+              const eksi = h.tutar < 0;
+              return (
+                <View key={h.zaman + i} style={[styles.listRow, i < son.length - 1 && styles.divider]}>
+                  <View style={[S.ikonDaire, KUTUSUZ, { backgroundColor: (eksi ? KIR : YES) + '1F' }]}>
+                    <Ikon name={HAREKET[h.tur]?.icon ?? 'add'} size={18} color={eksi ? KIR : YES} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={S.bodyMedium}>{HAREKET[h.tur]?.ad ?? h.tur}</Text>
+                    <Text style={S.caption}>
+                      {tarih(h.zaman)}
+                      {h.kart ? tx(' · {a} kartı', { a: h.kart }) : ''}
+                    </Text>
+                  </View>
+                  <Text style={[S.bodyMedium, { fontWeight: '700', color: eksi ? KIR : YES }]}>
+                    {eksi ? '−' : '+'}
+                    {formatTLK(Math.abs(h.tutar))}
+                  </Text>
+                </View>
+              );
+            })
+          )}
+        </View>
+        <Text style={[S.caption, { textAlign: 'center' }]}>Bu para gerçek değildir; yalnız öğrenmek ve denemek içindir.</Text>
+      </RenkliEkran>
+
+      {secili && <OtoSheet visible={sheet} onClose={() => setSheet(false)} pid={secili.id} oto={oto} />}
+    </>
+  );
+}
+
+// ── Otomatik ekleme: tutar + ayın günü (1–28); kaydet ya da durdur ──
+function OtoSheet({ visible, onClose, pid, oto }: { visible: boolean; onClose: () => void; pid: string; oto: { tutar: number; gun: number } | null }) {
+  const [tutar, setTutar] = useState('2000');
+  const [gun, setGun] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    setTutar(tutarHam(oto?.tutar ?? 2000));
+    setGun(oto?.gun ?? 1);
+    setError(null);
+  }, [visible]);
+  const n = tutarSayi(tutar);
+  const valid = n > 0 && n <= MAX_AMOUNT;
+
+  const calis = async (fn: () => Promise<Parameters<typeof portfoyGuncelle>[0]>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      portfoyGuncelle(await fn());
+      onClose();
+    } catch (e) {
+      setError(hataMetni(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.overlay} onPress={onClose} />
+      <View style={styles.sheet}>
+        <View style={styles.handle} />
+        <Text style={styles.sheetTitle}>{tx('Otomatik ekleme')}</Text>
+        <Text style={styles.small}>{tx('Seçtiğin gün her ay bu tutar sanal bakiyene eklenir.')}</Text>
+
+        <Text style={styles.label}>Her ay ne kadar?</Text>
+        <View style={styles.amountBox}>
+          <Text style={styles.amountPrefix}>₺</Text>
+          <TextInput
+            style={styles.amountInput}
+            value={tutarGoster(tutar)}
+            onChangeText={(t) => setTutar(tutarTemizle(t, 7))}
+            keyboardType="decimal-pad"
+            placeholder="0"
+            placeholderTextColor={colors.text.secondary}
+            accessibilityLabel={tx('Aylık tutar')}
+          />
+        </View>
+
+        <Text style={styles.label}>{tx('Ayın kaçında?')}</Text>
+        <View style={styles.stepper}>
+          <PressScale style={styles.stepBtn} onPress={() => setGun(Math.max(1, gun - 1))} accessibilityLabel={tx('Bir gün önce')}>
+            <Ikon name="remove" size={20} color={colors.text.primary} />
+          </PressScale>
+          <Text style={styles.stepVal}>{gun}</Text>
+          <PressScale style={styles.stepBtn} onPress={() => setGun(Math.min(28, gun + 1))} accessibilityLabel={tx('Bir gün sonra')}>
+            <Ikon name="add" size={20} color={colors.text.primary} />
+          </PressScale>
+        </View>
+        <Text style={styles.small}>{tx('1 ile 28 arası: her ayda olan günler.')}</Text>
+
+        {error && <Text style={styles.error}>{error}</Text>}
+        <PressScale style={[S.anaBtn, (!valid || busy) && S.pasif]} disabled={!valid || busy} onPress={() => calis(() => portfoyApi.otomatikPara(pid, n, gun))}>
+          {busy ? <ActivityIndicator color={R.VURGU_YAZI} /> : <Ikon name="checkmark" size={18} color={R.VURGU_YAZI} />}
+          <Text style={S.anaBtnText}>{oto ? tx('Planı güncelle') : tx('Planı kur')}</Text>
+        </PressScale>
+        {oto && (
+          <Pressable style={styles.stopBtn} disabled={busy} onPress={() => calis(() => portfoyApi.otomatikDurdur(pid))}>
+            <Text style={[styles.link, { color: KIR }]}>{tx('Otomatik eklemeyi durdur')}</Text>
+          </Pressable>
+        )}
+      </View>
+      <UyariAlani />
       </Modal>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: 120 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  rowCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  kartlarDis: { marginHorizontal: -spacing.lg },
+  kartlar: { gap: spacing.sm + 2, paddingHorizontal: spacing.lg },
 
-  vcard: { height: 190, borderRadius: 20, backgroundColor: '#312E81', padding: spacing.lg, justifyContent: 'space-between', overflow: 'hidden' },
-  vcardBrand: { ...typography.bodyMedium, color: colors.text.inverse, letterSpacing: 0.5 },
-  vcardTag: { flexShrink: 0, backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  vcardTagText: { ...typography.caption, fontWeight: '700', color: colors.text.inverse, letterSpacing: 1 },
-  vcardLabel: { ...typography.caption, color: 'rgba(255,255,255,0.7)' },
+  tag: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  tagText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   valueRow: { flexDirection: 'row', alignItems: 'flex-start' },
-  vcardNumber: { fontSize: 36, lineHeight: 42, fontWeight: '300', color: colors.text.inverse },
-  vcardCents: { fontSize: 16, lineHeight: 22, color: 'rgba(255,255,255,0.7)', marginLeft: 2 },
-  vcardNote: { fontSize: 11, color: 'rgba(255,255,255,0.7)' },
+  big: { fontSize: 44, lineHeight: 50, fontWeight: '800', letterSpacing: -1, color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  cents: { fontSize: 18, lineHeight: 26, color: colors.text.secondary, marginLeft: 2 },
+  input: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: spacing.md },
+  prefix: { fontSize: 20, color: colors.text.secondary },
+  inputText: { flex: 1, fontSize: 22, fontWeight: '600', color: colors.text.primary, paddingVertical: 0 },
+  chips: { flexDirection: 'row', gap: spacing.sm },
 
-  glass: {
-    backgroundColor: colors.glass,
+  small: { ...typography.caption, color: colors.text.secondary },
+  error: { ...typography.caption, color: KIR },
+  link: { fontSize: 14, fontWeight: '700', color: R.VURGU_ACIK },
+
+  amountBox: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 56, borderRadius: 16, borderWidth: 1, borderColor: R.HAFIF(0.25), paddingHorizontal: spacing.md, backgroundColor: R.IC },
+  amountPrefix: { fontSize: 22, color: colors.text.secondary },
+  amountInput: { flex: 1, fontSize: 24, fontWeight: '600', color: colors.text.primary, paddingVertical: 0 },
+
+  list: { padding: 0, gap: 0, overflow: 'hidden' },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, paddingHorizontal: spacing.md, paddingVertical: 13 },
+  divider: { borderBottomWidth: 1, borderBottomColor: R.AYRAC },
+
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  sheet: {
+    backgroundColor: karanlik ? '#0C0C0E' : colors.surface,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
+    borderColor: R.KENAR,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    gap: spacing.sm + 2,
   },
-  cardHeading: { ...typography.h2, color: colors.text.primary },
-  amountBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: colors.edge,
-    borderRadius: radius.lg,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-  },
-  amountPrefix: { fontSize: 28, fontWeight: '300', color: colors.text.secondary },
-  amountInput: { flex: 1, fontSize: 32, fontWeight: '300', color: colors.text.primary, paddingVertical: 4, outlineWidth: 0 },
-  error: { ...typography.caption, color: colors.negative.text },
-  chips: { flexDirection: 'row', gap: spacing.xs },
-  chip: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: colors.edge, backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingVertical: 8 },
-  chipActive: { backgroundColor: colors.primary.pressed, borderColor: colors.primary.pressed },
-  chipText: { ...typography.caption, fontWeight: '600', color: colors.text.primary },
-  primaryPill: { backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingVertical: spacing.md, alignItems: 'center' },
-  primaryPillText: { ...typography.bodyMedium, letterSpacing: 0.5, color: colors.text.inverse },
-  ghostPill: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(30,41,59,0.08)',
-    borderRadius: radius.full,
-    paddingVertical: spacing.sm + 4,
-  },
-  ghostPillText: { ...typography.caption, fontWeight: '700', letterSpacing: 0.5, color: colors.text.primary },
-  disabled: { opacity: 0.4 },
-  iconCircle: { width: 36, height: 36, borderRadius: radius.full, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
-  link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
-
-  demoTag: { backgroundColor: colors.warning.background, borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 2 },
-  demoTagText: { fontSize: 10, fontWeight: '700', color: colors.warning.text, letterSpacing: 0.5 },
-  cardStripOuter: { marginHorizontal: -spacing.md },
-  cardStrip: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: 4 },
-  savedCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.background.card, borderRadius: radius.md, padding: spacing.md },
-
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.35)' },
-  sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: radius.lg + 8, borderTopRightRadius: radius.lg + 8, padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.sm },
-  sheetHandle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.background.card },
-  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  caption: { ...typography.caption, color: colors.text.secondary },
+  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.18)' },
+  sheetTitle: { ...typography.h2, color: colors.text.primary },
+  label: { fontSize: 14, fontWeight: '600', color: colors.text.primary, marginTop: spacing.xs },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: R.HAFIF(0.14), alignItems: 'center', justifyContent: 'center' },
+  stepVal: { minWidth: 40, textAlign: 'center', fontSize: 24, fontWeight: '700', color: colors.text.primary },
+  stopBtn: { alignSelf: 'center', paddingVertical: spacing.sm },
 });

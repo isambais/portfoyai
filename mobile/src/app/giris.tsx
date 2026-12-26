@@ -1,3 +1,4 @@
+import { t as tx } from '@/i18n';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -36,7 +37,7 @@ export default function LoginScreen() {
       router.push({ pathname: '/dogrula', params: { amac: 'giris', kanal: mode === 'email' ? 'email' : 'sms', hedef: ident } });
     } catch (e) {
       if (e instanceof ApiHatasi && e.durum === 423) setLocked(e.message);
-      else setError(e instanceof ApiHatasi && e.durum === 401 ? 'Bilgiler hatalı.' : hataMetni(e));
+      else setError(e instanceof ApiHatasi && e.durum === 401 ? tx('Bilgiler hatalı.') : hataMetni(e));
     } finally {
       setBusy(false);
     }
@@ -44,16 +45,16 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
-      title="Tekrar hoş geldin"
-      sub="Giriş yapınca güvenliğin için bir doğrulama kodu göndereceğiz."
+      title={tx('Tekrar hoş geldin')}
+      sub={tx('Giriş yapınca güvenliğin için bir doğrulama kodu göndereceğiz.')}
       footer={
         <>
-          <PrimaryButton label={busy ? 'Kontrol ediliyor…' : 'Giriş yap'} onPress={submit} disabled={!formOk || busy} icon={locked ? 'lock-closed' : 'arrow-forward'} />
-          <LinkButton label="Hesabın yok mu? Kayıt ol" onPress={() => router.replace('/kayit')} />
+          <PrimaryButton label={busy ? tx('Kontrol ediliyor…') : tx('Giriş yap')} onPress={submit} disabled={!formOk || busy} icon={locked ? 'lock-closed' : 'arrow-forward'} />
+          <LinkButton label={tx('Hesabın yok mu? Kayıt ol')} onPress={() => router.replace('/kayit')} />
         </>
       }
     >
-      {sure && <InfoBox tone="warn" icon="time-outline">Oturumun sona erdi. Güvenliğin için tekrar giriş yap.</InfoBox>}
+      {sure && <InfoBox tone="warn" icon="time-outline">{tx('Oturumun sona erdi. Güvenliğin için tekrar giriş yap.')}</InfoBox>}
 
       <Segmented<Mode>
         value={mode}
@@ -62,28 +63,26 @@ export default function LoginScreen() {
           setError(null);
         }}
         options={[
-          { key: 'email', label: 'E-posta', icon: 'mail-outline' },
-          { key: 'phone', label: 'Telefon', icon: 'call-outline' },
+          { key: 'email', label: tx('E-posta'), icon: 'mail-outline' },
+          { key: 'phone', label: tx('Telefon'), icon: 'call-outline' },
         ]}
       />
 
       {mode === 'email' ? (
-        <Field label="E-posta" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="ornek@mail.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <Field label={tx('E-posta')} icon="mail-outline" value={email} onChangeText={setEmail} placeholder="ornek@mail.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
       ) : (
-        <Field label="Telefon" icon="call-outline" prefix="+90" value={prettyPhone(phone)} onChangeText={(t) => setPhone(digits(t))} placeholder="5XX XXX XX XX" keyboardType="phone-pad" autoComplete="tel" />
+        <Field label={tx('Telefon')} icon="call-outline" prefix="+90" value={prettyPhone(phone)} onChangeText={(t) => setPhone(digits(t))} placeholder={tx('5XX XXX XX XX')} keyboardType="phone-pad" autoComplete="tel" />
       )}
-      <Field label="Şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} placeholder="Şifren" secure autoComplete="password" onSubmitEditing={submit} />
+      <Field label={tx('Şifre')} icon="lock-closed-outline" value={pass} onChangeText={setPass} placeholder={tx('Şifren')} secure autoComplete="password" onSubmitEditing={submit} />
 
       <View style={{ alignItems: 'flex-end', marginTop: -6 }}>
         <Text style={a.linkInline} onPress={() => router.push({ pathname: '/sifre', params: { hedef: ident } })}>
-          Şifremi unuttum
+          {tx('Şifremi unuttum')}
         </Text>
       </View>
 
       {locked ? (
-        <InfoBox tone="error" icon="lock-closed">
-          {locked}. Şifreni hatırlamıyorsan sıfırlayabilirsin.
-        </InfoBox>
+        <InfoBox tone="error" icon="lock-closed">{tx('{a}. Şifreni hatırlamıyorsan sıfırlayabilirsin.', { a: locked })}</InfoBox>
       ) : (
         error && <InfoBox tone="error" icon="alert-circle">{error}</InfoBox>
       )}

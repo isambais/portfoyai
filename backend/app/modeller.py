@@ -124,6 +124,22 @@ class NakitHareketi(Taban):
     kind: Mapped[str] = mapped_column(Text)                   # initial | topup | auto_topup
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    card_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey('virtual_cards.id', ondelete='SET NULL'))  # v1.4
+
+
+class SanalKart(Taban):
+    """Cüzdan → Kartlarım (v1.4). Gerçek kart değildir; son 4 hane rastgele üretilir."""
+    __tablename__ = 'virtual_cards'
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    portfolio_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('portfolios.id', ondelete='CASCADE'))
+    name: Mapped[str] = mapped_column(Text)
+    color: Mapped[str] = mapped_column(Text)
+    last4: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    design: Mapped[str] = mapped_column(Text, default='klasik')                     # v1.5
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)                   # v1.5
+    monthly_limit: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))            # v1.5
+    network: Mapped[str] = mapped_column(Text, default='troy')                       # v1.6
 
 
 # ── Pozisyonlar, emirler ve işlemler (FR-035, FR-036, FR-129) ────────────────

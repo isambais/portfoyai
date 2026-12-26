@@ -1,0 +1,13 @@
+{
+  "gecerlilik": "01.11.2026",
+  "aciklama": "Tahmini masraf ve vergi oranları (FR-085). Oranlar değişince yalnız bu dosya güncellenir; uygulamayı güncellemek gerekmez. Kurumdan kuruma değişir.",
+  "turler": {
+    "hisse": { "ad": "Hisse senedi", "komisyon": 0.002, "fark": 0.001, "ucret": 0, "stopaj": 0, "al_sat": true, "ornek_getiri": 35, "kaynak": "XU100" },
+    "altin": { "ad": "Gram altın", "komisyon": 0, "fark": 0.015, "ucret": 0, "stopaj": 0, "al_sat": true, "ornek_getiri": 30, "kaynak": "XAU_G" },
+    "usd": { "ad": "Dolar", "komisyon": 0, "fark": 0.008, "ucret": 0, "stopaj": 0, "al_sat": true, "ornek_getiri": 20, "kaynak": "USDTRY" },
+    "eur": { "ad": "Euro", "komisyon": 0, "fark": 0.008, "ucret": 0, "stopaj": 0, "al_sat": true, "ornek_getiri": 20, "kaynak": "EURTRY" },
+    "mevduat": { "ad": "Mevduat", "komisyon": 0, "fark": 0, "ucret": 0, "stopaj": 0.15, "al_sat": false, "ornek_getiri": 40, "kaynak": "fonlama" },
+    "fon": { "ad": "Yatırım fonu", "komisyon": 0, "fark": 0, "ucret": 0.02, "stopaj": 0.15, "al_sat": false, "ornek_getiri": 38, "kaynak": null },
+    "tahvil": { "ad": "Devlet tahvili", "komisyon": 0.001, "fark": 0.002, "ucret": 0, "stopaj": 0.1, "al_sat": false, "ornek_getiri": 32, "kaynak": null }
+  }
+}

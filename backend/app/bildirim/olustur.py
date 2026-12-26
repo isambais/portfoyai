@@ -1,6 +1,7 @@
 """Bildirim oluşturma: tercihleri ve sessiz saatleri uygular (FR-097, FR-113). Çağıran commit eder.
 
-Tür → tercih: 'rec_change' (öneri) → notification_settings.rec_change · 'system' (emir, otomatik para) her zaman.
+Tür → tercih: 'rec_change' (öneri), 'crisis' (kriz), 'daily_summary' (günlük özet) kapatılabilir;
+'system' (emir, otomatik para) her zaman gelir. Kişisel fiyat alarmları app.api.alarmlar'da personal_alarm'a bakar.
 Sessiz saatlerdeyse gönderim (push) sessiz saat sonuna ertelenir; bildirim merkezinde hemen görünür.
 """
 from datetime import datetime, time, timedelta
@@ -11,7 +12,10 @@ from sqlalchemy import text
 from app.core.guvenlik import simdi
 from app.emir.hesap import ISTANBUL
 
-VARSAYILAN = dict(rec_change=True, quiet_start=time(22, 0), quiet_end=time(8, 0))
+VARSAYILAN = dict(rec_change=True, crisis=True, daily_summary=True, weekly_email=False, goal_reminder=True,
+                  quiet_start=time(22, 0), quiet_end=time(8, 0))
+TERCIH = {'rec_change': 'rec_change', 'crisis': 'crisis', 'daily_summary': 'daily_summary',   # tür → kapatılabilir tercih
+          'weekly_email': 'weekly_email', 'goal': 'goal_reminder'}
 
 
 def sessiz_sonrasi(an: datetime, bas: time, bit: time) -> datetime:
@@ -26,7 +30,9 @@ def sessiz_sonrasi(an: datetime, bas: time, bit: time) -> datetime:
 
 
 async def ayarlar(db, kullanici) -> dict:
-    r = (await db.execute(text('SELECT rec_change, quiet_start, quiet_end FROM notification_settings WHERE user_id = :u'),
+    r = (await db.execute(text('SELECT rec_change, crisis, daily_summary, weekly_email, goal_reminder, quiet_start, quiet_end '
+                               'FROM notification_settings '
+                               'WHERE user_id = :u'),
                           {'u': kullanici})).first()
     return dict(r._mapping) if r else dict(VARSAYILAN)
 
@@ -37,7 +43,19 @@ async def ekle(db, portfoy_id, tur: str, baslik: str, metin: str, link: str | No
     if kullanici is None:
         return False
     a = await ayarlar(db, kullanici)
-    if tur == 'rec_change' and not a['rec_change']:
+    if not a.get(TERCIH.get(tur, ''), True):
+        return False
+    await db.execute(text(
+        'INSERT INTO notifications (user_id, kind, title, body, deep_link, send_after) VALUES (:u, :k, :t, :b, :l, :s)'),
+        dict(u=kullanici, k=tur, t=baslik[:120], b=metin[:500], l=link,
+             s=sessiz_sonrasi(simdi(), a['quiet_start'], a['quiet_end'])))
+    return True
+
+
+async def kullaniciya(db, kullanici, tur: str, baslik: str, metin: str, link: str | None = None) -> bool:
+    """Portföye bağlı olmayan bildirim (kriz, günlük özet, haftalık e-posta, hedef): tercih ve sessiz saat uygulanır."""
+    a = await ayarlar(db, kullanici)
+    if not a.get(TERCIH.get(tur, ''), True):
         return False
     await db.execute(text(
         'INSERT INTO notifications (user_id, kind, title, body, deep_link, send_after) VALUES (:u, :k, :t, :b, :l, :s)'),

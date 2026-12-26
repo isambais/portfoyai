@@ -76,7 +76,9 @@ async def durum(k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depe
                        son_7_basarili=sum(x.get('sonuc') == 'basarili' for x in zs[-7:]), son_7=len(zs[-7:]))
     m = (await db.execute(text("SELECT semver, trained_at, data_until, config FROM model_versions WHERE status = 'live' "
                                'ORDER BY trained_at DESC LIMIT 1'))).first()
-    model = dict(surum=m.semver, ad=(m.config or {}).get('ad'), egitim=m.trained_at, veri_sonu=m.data_until) if m else None
+    from app.api.oneriler import MODEL_AD
+    kod = (m.config or {}).get('kod') if m else None
+    model = dict(surum=m.semver, ad=MODEL_AD.get(kod, (m.config or {}).get('ad')), egitim=m.trained_at, veri_sonu=m.data_until) if m else None
     return dict(kaynaklar=kaynaklar, zamanlayici=zamanlayici, api=api_ozeti(), model=model)
 
 

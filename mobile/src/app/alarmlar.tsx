@@ -1,336 +1,272 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// Alarmlarım (UC-37 / UC-38 · FR-098–100): fiyat alarmları listesi — backend/app/api/alarmlar.py
+import { t, YEREL } from '@/i18n';
+import { Ikon, KUTUSUZ } from '@/components/ikon';
+import { router } from 'expo-router';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator } from '@/components/yukleniyor';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { ScreenHeader } from '@/components/screen-header';
-import { type Alarm, type AlarmKind, MAX_ALARMS, mockAlarms, mockMarket, mockNotifSettings } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import { type AlarmVarligi, EN_FAZLA_ALARM, type FiyatAlarmi, alarmApi, alarmCumlesi, fiyatYaz } from '@/api/alarm';
+import { hataMetni } from '@/api/istemci';
+import { H, useAlarmZemini } from '@/components/alarm-renk';
+import { AssetLogo } from '@/components/asset-logo';
+import { CamPanel } from '@/components/cam-panel';
+import { RenkliEkran, renkler } from '@/components/renkli-ekran';
+import { Notice } from '@/components/notice';
+import { karanlik, radius, spacing } from '@/theme';
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+const R = renkler('#F472B6', '#DB2777', '#2A0A1C', '#FBCFE8'); // pembe
 
-const KIND: Record<AlarmKind, { label: string; icon: IconName; color: string }> = {
-  price: { label: 'Fiyat', icon: 'pricetag-outline', color: colors.chart[0] },
-  portfolio: { label: 'Portföy', icon: 'briefcase-outline', color: colors.chart[3] },
-  real: { label: 'Reel getiri', icon: 'trending-down-outline', color: colors.chart[1] },
-};
-const ALARM_ASSETS = ['Gram altın', 'USD', 'EUR', 'XU100', 'THYAO', 'ASELS', 'GARAN'];
-const nameOf = (k?: string) => mockMarket.find((m) => m.key === k)?.name ?? k ?? '';
-const num = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+const uzaklik = (a: FiyatAlarmi) => (a.fiyat ? Math.abs((a.esik - a.fiyat) / a.fiyat) * 100 : null);
+const yuzde = (n: number) => '%' + n.toLocaleString(YEREL, { maximumFractionDigits: 1 });
+const gunYaz = (s: string) => new Date(s).toLocaleDateString(YEREL, { day: 'numeric', month: 'long' });
 
-// Alarmı tek bir sade cümleyle anlat: "Gram altın %3 düşerse"
-export function alarmSentence(a: Alarm) {
-  if (a.kind === 'real') return 'Reel getirim eksiye düşerse';
-  if (a.kind === 'portfolio') return `Portföyüm %${num(a.value)} kaybederse`;
-  const verb = a.dir === 'down' ? 'düşerse' : 'yükselirse';
-  if (a.mode === 'pct') return `${nameOf(a.asset)} %${num(a.value)} ${verb}`;
-  return `${nameOf(a.asset)} ${a.dir === 'down' ? '₺' + num(a.value) + ' altına' : '₺' + num(a.value) + ' üstüne'} ${a.dir === 'down' ? 'inerse' : 'çıkarsa'}`;
-}
-
-// Hazır şablonlar: tek dokunuşla alarm kur
-const TEMPLATES: Omit<Alarm, 'id' | 'active'>[] = [
-  { kind: 'price', asset: 'USD', dir: 'up', mode: 'pct', value: 2 },
-  { kind: 'price', asset: 'XU100', dir: 'down', mode: 'pct', value: 5 },
-  { kind: 'portfolio', dir: 'down', mode: 'pct', value: 10 },
-];
-
-// UC-37 / UC-38 · FR-096–100
 export default function AlarmsScreen() {
-  const [alarms, setAlarms] = useState<Alarm[]>(mockAlarms);
-  const [editing, setEditing] = useState<Alarm | null>(null); // düzenlenen ya da yeni alarm
-  const [notifs, setNotifs] = useState(mockNotifSettings);
-  const [quiet, setQuiet] = useState(true);
-  const [limitMsg, setLimitMsg] = useState(false);
+  useAlarmZemini();
+  const [alarmlar, setAlarmlar] = useState<FiyatAlarmi[] | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [secici, setSecici] = useState(false);
 
-  const activeCount = alarms.filter((a) => a.active).length;
-  const sync = (next: Alarm[]) => {
-    mockAlarms.splice(0, mockAlarms.length, ...next); // ekranlar arası hatırlansın
-    setAlarms(next);
+  const yukle = useCallback(() => {
+    setHata(null);
+    alarmApi.listele().then(setAlarmlar, (e) => setHata(hataMetni(e)));
+  }, []);
+  useFocusEffect(yukle);
+
+  const ac = (a: FiyatAlarmi) =>
+    router.push({
+      pathname: '/alarm/kur',
+      params: { sembol: a.sembol, id: a.id, esik: String(a.esik) },
+    });
+  const degistir = async (a: FiyatAlarmi, aktif: boolean) => {
+    setAlarmlar((l) => l && l.map((x) => (x.id === a.id ? { ...x, aktif } : x))); // hemen göster
+    try {
+      setAlarmlar(await alarmApi.degistir(a.id, { aktif }));
+    } catch (e) {
+      setHata(hataMetni(e));
+      yukle();
+    }
   };
 
-  const openNew = (tpl?: Omit<Alarm, 'id' | 'active'>) => {
-    if (activeCount >= MAX_ALARMS) return setLimitMsg(true); // FR-099
-    setEditing({ id: '', active: true, ...(tpl ?? { kind: 'price', asset: 'Gram altın', dir: 'down', mode: 'pct', value: 3 }) });
-  };
-  const save = (a: Alarm) => {
-    sync(a.id ? alarms.map((x) => (x.id === a.id ? a : x)) : [{ ...a, id: String(Date.now()) }, ...alarms]);
-    setEditing(null);
-  };
-  const remove = (id: string) => {
-    sync(alarms.filter((x) => x.id !== id));
-    setEditing(null);
-  };
-
-  return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Alarmlarım" />
-          <Text style={styles.lead}>Önemli bir şey olduğunda sana haber verelim. Uygulamayı sürekli açıp bakmana gerek yok.</Text>
-
-          {/* ── SAYAÇ (FR-099) ─────────────────────── */}
-          <View style={styles.counter}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.small}>
-                <Text style={styles.counterN}>{activeCount}</Text> / {MAX_ALARMS} aktif alarm
-              </Text>
-              <View style={styles.track}>
-                <View style={[styles.bar, { width: `${(activeCount / MAX_ALARMS) * 100}%` }]} />
-              </View>
-            </View>
-            <Pressable style={styles.newBtn} onPress={() => openNew()}>
-              <Ionicons name="add" size={18} color={colors.text.inverse} />
-              <Text style={styles.newText}>Yeni alarm</Text>
+  if (!alarmlar) {
+    return (
+      <View style={[styles.screen, { justifyContent: 'center', padding: spacing.lg }]}>
+        {hata ? (
+          <View style={{ gap: spacing.md }}>
+            <Notice variant="danger" message={hata} />
+            <Pressable style={styles.siyahBtn} onPress={yukle}>
+              <Text style={styles.siyahBtnText}>{t('Tekrar dene')}</Text>
             </Pressable>
           </View>
-          {limitMsg && (
-            <View style={styles.limit}>
-              <Ionicons name="alert-circle" size={16} color={colors.warning.text} />
-              <Text style={[styles.small, { flex: 1, color: colors.warning.text }]}>
-                En fazla {MAX_ALARMS} aktif alarm kurabilirsin. Yenisi için birini duraklat ya da sil.
-              </Text>
+        ) : (
+          <ActivityIndicator color={H.turuncu} />
+        )}
+      </View>
+    );
+  }
+
+  const calanlar = alarmlar.filter((a) => !a.aktif && a.sonCalma);
+  const kurulu = alarmlar.filter((a) => a.aktif || !a.sonCalma);
+  const aktifSayisi = alarmlar.filter((a) => a.aktif).length;
+
+  return (
+    <>
+      <RenkliEkran r={R} baslik={t('Alarmlarım')} alt={t('Fiyat seçtiğin yere gelince haber veririz')}>
+          {/* ── Sayaç ── */}
+          <View style={[styles.kart, { alignItems: 'center', paddingVertical: spacing.lg, gap: 8 }]}>
+            <View style={styles.hap}>
+              <Text style={styles.hapText}>{t('AKTİF ALARM')}</Text>
             </View>
-          )}
-
-          {/* ── ALARMLAR ──────────────────────────── */}
-          {alarms.map((a) => {
-            const k = KIND[a.kind];
-            const m = mockMarket.find((x) => x.key === a.asset);
-            return (
-              <Pressable key={a.id} style={[styles.alarm, !a.active && styles.alarmOff]} onPress={() => setEditing(a)}>
-                <View style={[styles.kindIcon, { backgroundColor: k.color + '1F' }]}>
-                  <Ionicons name={k.icon} size={20} color={k.color} />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.alarmTitle}>{alarmSentence(a)}</Text>
-                  <Text style={styles.small}>
-                    {a.kind === 'price' && m
-                      ? `Şu an ${m.unit === '₺' ? '₺' + num(m.price) : num(m.price)} · bugün ${m.changePct >= 0 ? '+' : '−'}%${num(Math.abs(m.changePct))}`
-                      : a.kind === 'portfolio'
-                        ? 'Bugün +%1,2 · koşul uzakta'
-                        : 'Şu an reel getirin +%2,1'}
-                  </Text>
-                  {a.lastFired && (
-                    <View style={styles.fired}>
-                      <Ionicons name="notifications" size={11} color={colors.accent.default} />
-                      <Text style={styles.firedText}>{a.lastFired} tetiklendi · 24 saat içinde tekrar gelmez</Text>
-                    </View>
-                  )}
-                </View>
-                <Switch
-                  value={a.active}
-                  onValueChange={(v) => {
-                    if (v && activeCount >= MAX_ALARMS) return setLimitMsg(true);
-                    setLimitMsg(false);
-                    sync(alarms.map((x) => (x.id === a.id ? { ...x, active: v } : x)));
-                  }}
-                  trackColor={{ true: colors.accent.default }}
-                />
-              </Pressable>
-            );
-          })}
-          {alarms.length === 0 && <Text style={styles.caption}>Henüz alarmın yok.</Text>}
-
-          {/* ── HAZIR FİKİRLER ────────────────────── */}
-          <Text style={styles.label}>HIZLI KUR</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-            {TEMPLATES.map((t) => (
-              <Pressable key={alarmSentence({ ...t, id: '', active: true })} style={styles.chip} onPress={() => openNew(t)}>
-                <Ionicons name="flash-outline" size={13} color={colors.accent.default} />
-                <Text style={styles.chipText}>{alarmSentence({ ...t, id: '', active: true })}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-
-          {/* ── BİLDİRİM AYARLARI (FR-096 / FR-097) ── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Hangi bildirimler gelsin?</Text>
-            {notifs.map((n) => (
-              <View key={n.key} style={styles.setRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.bodyMedium}>{n.label}</Text>
-                  <Text style={styles.small}>{n.sub}</Text>
-                </View>
-                <Switch
-                  value={n.on}
-                  onValueChange={(v) => setNotifs(notifs.map((x) => (x.key === n.key ? { ...x, on: v } : x)))}
-                  trackColor={{ true: colors.accent.default }}
-                />
-              </View>
-            ))}
-            <View style={[styles.setRow, styles.quiet]}>
-              <Ionicons name="moon" size={18} color={colors.accent.default} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.bodyMedium}>Sessiz saatler · 22:00 – 08:00</Text>
-                <Text style={styles.small}>Bu saatlerde gelenler sabah 08:00'de topluca iletilir.</Text>
-              </View>
-              <Switch value={quiet} onValueChange={setQuiet} trackColor={{ true: colors.accent.default }} />
+            <Text style={styles.sayacSayi}>
+              {aktifSayisi}
+              <Text style={styles.sayacBolu}> / {EN_FAZLA_ALARM}</Text>
+            </Text>
+            <View style={styles.noktalar}>
+              {Array.from({ length: EN_FAZLA_ALARM }, (_, i) => (
+                <View key={i} style={[styles.nokta, i < aktifSayisi && styles.noktaDolu]} />
+              ))}
             </View>
+            {calanlar.length > 0 && <Text style={styles.etiket}>{t('{a} alarm çaldı', { a: calanlar.length })}</Text>}
           </View>
-        </ScrollView>
-      </SafeAreaView>
 
-      <AlarmSheet key={editing ? editing.id || 'new' : 'none'} alarm={editing} onClose={() => setEditing(null)} onSave={save} onDelete={remove} />
-    </View>
+          {hata && <Notice variant="danger" message={hata} />}
+
+          {/* ── Kurulu alarmlar ── */}
+          <Text style={styles.bolum}>{t('Alarmların')}</Text>
+          <View style={styles.kart}>
+            {kurulu.length === 0 && <Text style={[styles.etiket, { paddingVertical: spacing.sm }]}>{t('Henüz alarm yok. + ile kur.')}</Text>}
+            {kurulu.map((a, i) => {
+              const u = uzaklik(a);
+              return (
+                <Pressable key={a.id} style={({ pressed }) => [styles.satir, i > 0 && styles.ayrac, pressed && { opacity: 0.6 }]} onPress={() => ac(a)}>
+                  <View style={[styles.simge, KUTUSUZ]}>
+                    <Ikon name={a.yon === 'ustune' ? 'trending-up' : 'trending-down'} size={18} color={a.yon === 'ustune' ? H.yesil : H.kirmizi} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.ad} numberOfLines={1}>
+                      {a.ad}
+                    </Text>
+                    <Text style={styles.cumle} numberOfLines={1}>
+                      {alarmCumlesi(a)}
+                    </Text>
+                    {a.fiyat != null && (
+                      <Text style={styles.etiket}>
+                        Şu an {fiyatYaz(a.fiyat)}
+                        {u != null ? t(' · {a} uzakta', { a: yuzde(u) }) : ''}
+                      </Text>
+                    )}
+                  </View>
+                  <Switch value={a.aktif} onValueChange={(v) => degistir(a, v)} trackColor={{ true: H.turuncu, false: 'rgba(255,255,255,0.14)' }} thumbColor="#FFFFFF" />
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* ── Çalan alarmlar ── */}
+          {calanlar.length > 0 && (
+            <>
+            <Text style={styles.bolum}>{t('Çalan alarmlar')}</Text>
+            <View style={styles.kart}>
+              {calanlar.map((a, i) => (
+                <Pressable key={a.id} style={({ pressed }) => [styles.satir, i > 0 && styles.ayrac, pressed && { opacity: 0.6 }]} onPress={() => ac(a)}>
+                  <View style={[styles.simge, { backgroundColor: H.turuncuAcik }, KUTUSUZ]}>
+                    <Ikon name="notifications" size={17} color={H.turuncu} />
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.ad} numberOfLines={1}>
+                      {a.ad} {fiyatYaz(a.esik)} {a.yon === 'ustune' ? t('üstüne çıktı') : t('altına indi')}
+                    </Text>
+                    <Text style={styles.etiket}>{t('{a} · tekrar kurmak için dokun', { a: gunYaz(a.sonCalma!) })}</Text>
+                  </View>
+                  <Ikon name="chevron-forward" size={18} color={H.ikinci} />
+                </Pressable>
+              ))}
+            </View>
+            </>
+          )}
+      </RenkliEkran>
+
+        <Pressable
+          style={styles.fab}
+          onPress={() => (aktifSayisi >= EN_FAZLA_ALARM ? setHata(t('En fazla {a} aktif alarm kurabilirsin.', { a: EN_FAZLA_ALARM })) : setSecici(true))}
+          accessibilityLabel={t('Yeni alarm')}
+        >
+          <Ikon name="add" size={28} color={H.siyahUstu} />
+        </Pressable>
+
+      <VarlikSecici
+        acik={secici}
+        onKapat={() => setSecici(false)}
+        onSec={(v) => {
+          setSecici(false);
+          router.push({ pathname: '/alarm/kur', params: { sembol: v.sembol } });
+        }}
+      />
+    </>
   );
 }
 
-// ── Alarm oluştur / düzenle (FR-098) ───────────────────────────────────
-function AlarmSheet({ alarm, onClose, onSave, onDelete }: { alarm: Alarm | null; onClose: () => void; onSave: (a: Alarm) => void; onDelete: (id: string) => void }) {
-  // Taslak: kaydedilene kadar gerçek alarm değişmez. (Bileşen her alarm için "key" ile yeniden kurulur.)
-  const [draft, setDraft] = useState<Alarm | null>(alarm);
-  if (!alarm || !draft) return null;
-
-  const set = (p: Partial<Alarm>) => setDraft({ ...draft, ...p });
-  const m = mockMarket.find((x) => x.key === draft.asset);
-  const stepVal = draft.mode === 'level' ? Math.max(0.5, Math.round((m?.price ?? 100) * 0.01)) : 1;
-
-  const pickAsset = (k: string) => {
-    const mm = mockMarket.find((x) => x.key === k);
-    set({ asset: k, value: draft.mode === 'level' ? Math.round((mm?.price ?? 100) * (draft.dir === 'down' ? 0.95 : 1.05)) : draft.value });
+// Alarm kurulacak varlığı seç: arama + son fiyat ve günlük değişim
+function VarlikSecici({ acik, onKapat, onSec }: { acik: boolean; onKapat: () => void; onSec: (v: AlarmVarligi) => void }) {
+  const [liste, setListe] = useState<AlarmVarligi[] | null>(null);
+  const [hata, setHata] = useState<string | null>(null);
+  const [ara, setAra] = useState('');
+  const yukle = () => {
+    setHata(null);
+    alarmApi.varliklar().then(setListe, (e) => setHata(hataMetni(e)));
   };
-  const pickMode = (mode: 'pct' | 'level') =>
-    set({ mode, value: mode === 'level' ? Math.round((m?.price ?? 100) * (draft.dir === 'down' ? 0.95 : 1.05)) : 3 });
+  const q = ara.trim().toLocaleLowerCase(YEREL);
+  const gorunen = (liste ?? []).filter((v) => !q || v.ad.toLocaleLowerCase(YEREL).includes(q) || v.sembol.toLowerCase().includes(q));
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <ScrollView contentContainerStyle={{ gap: spacing.sm }}>
-          <Text style={styles.cardHeading}>{alarm.id ? 'Alarmı düzenle' : 'Yeni alarm'}</Text>
-
-          {/* Tür */}
-          <View style={styles.segment}>
-            {(Object.keys(KIND) as AlarmKind[]).map((k) => (
-              <Pressable key={k} style={[styles.segItem, draft.kind === k && styles.segActive]} onPress={() => set({ kind: k, mode: 'pct', dir: 'down', value: k === 'portfolio' ? 5 : 3 })}>
-                <Text style={[styles.segText, draft.kind === k && styles.segTextActive]}>{KIND[k].label}</Text>
-              </Pressable>
-            ))}
+    <CamPanel
+      acik={acik}
+      sabit
+      onKapat={onKapat}
+      onAcildi={() => {
+        if (!liste) yukle();
+      }}
+    >
+        <View style={styles.panelUst}>
+          <View style={[styles.simge, { backgroundColor: H.turuncuAcik }]}>
+            <Ikon name="notifications-outline" size={19} color={H.turuncu} />
           </View>
-
-          {draft.kind === 'price' && (
-            <>
-              <Text style={styles.label}>HANGİ YATIRIM?</Text>
-              <View style={styles.wrap}>
-                {ALARM_ASSETS.map((k) => (
-                  <Pressable key={k} style={[styles.chip, draft.asset === k && styles.chipOn]} onPress={() => pickAsset(k)}>
-                    <Text style={[styles.chipText, draft.asset === k && { color: colors.text.inverse }]}>{nameOf(k)}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <Text style={styles.label}>NE OLURSA?</Text>
-              <View style={styles.segment}>
-                {(['down', 'up'] as const).map((d) => (
-                  <Pressable key={d} style={[styles.segItem, draft.dir === d && styles.segActive]} onPress={() => set({ dir: d })}>
-                    <Text style={[styles.segText, draft.dir === d && styles.segTextActive]}>{d === 'down' ? '↓ Düşerse' : '↑ Yükselirse'}</Text>
-                  </Pressable>
-                ))}
-              </View>
-              <View style={styles.segment}>
-                {(['pct', 'level'] as const).map((md) => (
-                  <Pressable key={md} style={[styles.segItem, draft.mode === md && styles.segActive]} onPress={() => pickMode(md)}>
-                    <Text style={[styles.segText, draft.mode === md && styles.segTextActive]}>{md === 'pct' ? 'Yüzde değişim' : 'Fiyat seviyesi'}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          )}
-
-          {draft.kind !== 'real' && (
-            <View style={styles.valueRow}>
-              <Pressable style={styles.stepBtn} onPress={() => set({ value: Math.max(draft.mode === 'pct' ? 1 : stepVal, draft.value - stepVal) })}>
-                <Ionicons name="remove" size={18} color={colors.text.primary} />
-              </Pressable>
-              <Text style={styles.valueText}>{draft.mode === 'pct' ? `%${num(draft.value)}` : `₺${num(draft.value)}`}</Text>
-              <Pressable style={styles.stepBtn} onPress={() => set({ value: Math.min(draft.mode === 'pct' ? 50 : 1e7, draft.value + stepVal) })}>
-                <Ionicons name="add" size={18} color={colors.text.primary} />
-              </Pressable>
-            </View>
-          )}
-          {draft.kind === 'price' && draft.mode === 'level' && m && (
-            <Text style={[styles.small, { textAlign: 'center' }]}>Şu anki fiyat: ₺{num(m.price)}</Text>
-          )}
-          {draft.kind === 'real' && (
-            <Text style={styles.body}>Kazancın enflasyonun altına düştüğü anda (reel getiri eksiye geçince) haber veririz.</Text>
-          )}
-
-          {/* Önizleme cümlesi */}
-          <View style={styles.preview}>
-            <Ionicons name="notifications" size={18} color={colors.accent.default} />
-            <Text style={styles.previewText}>"{alarmSentence(draft)}" haber ver.</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.panelBaslik}>{t('Ne için alarm kuralım?')}</Text>
+            <Text style={styles.etiket}>{t('Varlığı seç, fiyatı sonra belirle')}</Text>
           </View>
-          <Text style={styles.small}>Aynı alarm 24 saat içinde en fazla bir kez gelir.</Text>
-
-          <Pressable style={styles.saveBtn} onPress={() => onSave(draft)}>
-            <Text style={styles.saveText}>{alarm.id ? 'KAYDET' : 'ALARMI KUR'}</Text>
-          </Pressable>
-          {!!alarm.id && (
-            <Pressable style={styles.delBtn} onPress={() => onDelete(alarm.id)}>
-              <Ionicons name="trash-outline" size={16} color={colors.negative.text} />
-              <Text style={styles.delText}>Alarmı sil</Text>
+        </View>
+        <View style={styles.arama}>
+          <Ikon name="search" size={17} color={H.ikinci} />
+          <TextInput style={styles.aramaInput} value={ara} onChangeText={setAra} placeholder={t('Altın, dolar, THYAO…')} placeholderTextColor={H.ikinci} />
+        </View>
+        {hata && <Notice variant="danger" message={hata} />}
+        {!liste && !hata && <ActivityIndicator color={H.turuncu} style={{ padding: spacing.lg }} />}
+        <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
+          {gorunen.map((v, i) => (
+            <Pressable key={v.sembol} style={({ pressed }) => [styles.satir, i > 0 && styles.ayrac, pressed && { opacity: 0.6 }]} onPress={() => onSec(v)}>
+              <AssetLogo name={v.sembol} size={42} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.ad} numberOfLines={1}>
+                  {v.ad}
+                </Text>
+                <Text style={styles.etiket}>{v.sembol}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.cumle}>{fiyatYaz(v.fiyat)}</Text>
+                {v.degisim != null && (
+                  <Text style={[styles.etiket, { color: v.degisim >= 0 ? H.yesil : H.kirmizi }]}>
+                    {v.degisim >= 0 ? '+' : '−'}
+                    {yuzde(Math.abs(v.degisim))}
+                  </Text>
+                )}
+              </View>
             </Pressable>
-          )}
+          ))}
+          {liste && gorunen.length === 0 && <Text style={[styles.etiket, { padding: spacing.md }]}>{t('Sonuç yok.')}</Text>}
         </ScrollView>
-      </View>
-    </Modal>
+    </CamPanel>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  lead: { ...typography.body, color: colors.text.secondary },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: colors.text.secondary },
-
-  counter: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  counterN: { fontSize: 18, fontWeight: '800', color: colors.text.primary },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.08)', overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3, backgroundColor: colors.accent.default },
-  newBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 10 },
-  newText: { color: colors.text.inverse, fontWeight: '700', fontSize: 13 },
-  limit: { flexDirection: 'row', gap: 6, alignItems: 'center', backgroundColor: colors.warning.background, borderRadius: radius.md, padding: spacing.sm },
-
-  alarm: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md },
-  alarmOff: { opacity: 0.55 },
-  kindIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  alarmTitle: { ...typography.bodyMedium, color: colors.text.primary },
-  fired: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  firedText: { fontSize: 10, fontWeight: '600', color: colors.accent.default },
-
-  chipsRow: { gap: spacing.xs },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: colors.edge, backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 8 },
-  chipOn: { backgroundColor: colors.primary.pressed, borderColor: colors.primary.pressed },
-  chipText: { ...typography.caption, fontWeight: '600', color: colors.text.primary },
-
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  setRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  quiet: { backgroundColor: colors.accent.light, borderTopWidth: 0, borderRadius: radius.md, padding: spacing.sm, marginTop: spacing.xs },
-
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
-  sheet: { maxHeight: '88%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, paddingBottom: spacing.xl * 1.5 },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(30,41,59,0.15)', marginBottom: spacing.sm },
-  segment: { flexDirection: 'row', backgroundColor: 'rgba(30,41,59,0.06)', borderRadius: radius.full, padding: 3 },
-  segItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.full },
-  segActive: { backgroundColor: colors.primary.pressed },
-  segText: { ...typography.caption, fontWeight: '600', color: colors.text.secondary },
-  segTextActive: { color: colors.text.inverse },
-  valueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.lg, marginVertical: spacing.xs },
-  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(30,41,59,0.06)', alignItems: 'center', justifyContent: 'center' },
-  valueText: { minWidth: 110, textAlign: 'center', fontSize: 32, fontWeight: '700', color: colors.text.primary },
-  preview: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.accent.light, borderRadius: radius.md, padding: spacing.md },
-  previewText: { flex: 1, ...typography.bodyMedium, color: colors.accent.default },
-  saveBtn: { alignItems: 'center', backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingVertical: 15, marginTop: spacing.xs },
-  saveText: { color: colors.text.inverse, fontWeight: '700', letterSpacing: 1 },
-  delBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: spacing.sm },
-  delText: { fontWeight: '700', color: colors.negative.text },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  caption: { ...typography.caption, color: colors.text.secondary },
-  small: { fontSize: 11, color: colors.text.secondary },
+  screen: { flex: 1, backgroundColor: H.zemin },
+  etiket: { fontSize: 13, color: H.ikinci },
+  hap: { backgroundColor: H.turuncuAcik, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  hapText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: R.VURGU_ACIK },
+  sayacSayi: { fontSize: 44, fontWeight: '800', color: H.yazi, letterSpacing: -1 },
+  sayacBolu: { fontSize: 20, fontWeight: '600', color: H.ikinci },
+  noktalar: { flexDirection: 'row', gap: 6 },
+  nokta: { width: 18, height: 6, borderRadius: 3, backgroundColor: H.iz },
+  noktaDolu: { backgroundColor: H.turuncu, shadowColor: H.turuncu, shadowOpacity: 0.8, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },
+  bolum: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase', color: R.VURGU_ACIK, marginTop: spacing.sm, marginLeft: 4 },
+  kart: { backgroundColor: H.kart, borderRadius: 22, padding: spacing.md, gap: 2, borderWidth: 1, borderColor: H.kenar },
+  kartBaslik: { fontSize: 16, fontWeight: '700', color: H.yazi, marginBottom: spacing.xs },
+  satir: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm + 2 },
+  ayrac: { borderTopWidth: 1, borderTopColor: H.cizgi },
+  simge: { width: 42, height: 42, borderRadius: 21, backgroundColor: H.simgeZemin, alignItems: 'center', justifyContent: 'center' },
+  ad: { fontSize: 15, fontWeight: '600', color: H.yazi },
+  cumle: { fontSize: 14, fontWeight: '700', color: H.yazi },
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.xl,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: H.siyah,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: H.siyah,
+    shadowOpacity: karanlik ? 0.6 : 0.25,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  siyahBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: H.siyah, borderRadius: radius.full, height: 52 },
+  siyahBtnText: { color: H.siyahUstu, fontWeight: '800', fontSize: 15 },
+  panelUst: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: 4 },
+  panelBaslik: { fontSize: 20, lineHeight: 26, fontWeight: '700', color: H.yazi, letterSpacing: -0.3 },
+  arama: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: karanlik ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.04)', borderWidth: 1, borderColor: karanlik ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.08)', borderRadius: 16, paddingHorizontal: spacing.md },
+  aramaInput: { flex: 1, paddingVertical: 12, fontSize: 15, color: H.yazi, outlineWidth: 0 },
 });

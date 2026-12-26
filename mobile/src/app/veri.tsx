@@ -1,21 +1,50 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { t, YEREL } from '@/i18n';
+import { useFocusEffect } from '@/hooks/odak';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { hataMetni } from '@/api/istemci';
 import { type ModelIzleme, type SistemDurumu, sistemApi } from '@/api/sistem';
-import { GradientBg } from '@/components/gradient-bg';
-import { LineChart } from '@/components/line-chart';
-import { Notice } from '@/components/notice';
-import { ScreenHeader } from '@/components/screen-header';
-import { colors, radius, spacing, typography } from '@/theme';
+import { Ikon, type IkonAdi } from '@/components/ikon';
+import { PerformansGrafik } from '@/components/performans-grafik';
+import { RenkliEkran, renkler, stiller } from '@/components/renkli-ekran';
+import { ActivityIndicator } from '@/components/yukleniyor';
+import { colors, radius, spacing } from '@/theme';
 
-// UC-36: Veri güncelliği ve kaynağı · İP8 canlı izleme. NFR-025: günlük veri tamlığı ≥ %98
-const tarih = (s: string | null) => (s ? new Date(s).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
-const pct = (v: number) => `${v >= 0 ? '+' : '−'}%${Math.abs(v * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
-const RENK = ['#4338CA', '#0F766E', '#64748B'];
+// UC-36: Veri güncelliği ve kaynağı · İP8 canlı izleme — backend: /api/v1/sistem/durum ve /api/v1/sistem/model-izleme
+// Sistem tasarımı, çok renkli: her bölümün kendi rengi var (kaynaklar mavi, güncelleme yeşil, canlı model mor, model sarı).
+const MAVI = '#38BDF8';
+const YESIL = '#34D399';
+const MOR = '#C084FC';
+const SARI = '#FBBF24';
+const KIRMIZI = '#F87171';
+const R = renkler(MOR, '#9333EA', '#1E0533', '#E9D5FF');
+const S = stiller(R);
+const CIZGI = [MOR, MAVI, SARI]; // karşılaştırılan yöntemlerin renkleri
+
+const hx = (h: string, o: number) => {
+  const n = parseInt(h.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${o})`;
+};
+const tarih = (s: string | null) => (s ? new Date(s).toLocaleString(YEREL, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const gunYaz = (s: string) => new Date(s).toLocaleDateString(YEREL, { day: 'numeric', month: 'long', year: 'numeric' });
+const pct = (v: number) => `${v >= 0 ? '+' : '−'}%${Math.abs(v * 100).toLocaleString(YEREL, { maximumFractionDigits: 1 })}`;
+
+// Karşılaştırılan yöntemlerin kullanıcıya görünen adları (teknik adlar backend'de kalır)
+const sadeAd = (ad: string) =>
+  ad.startsWith('Markowitz') ? t('Yapay zeka modeli') : ad.startsWith('1/N') ? t('Eşit böl') : ad.startsWith('XU100') ? t('Sadece borsa') : ad.split(' (')[0];
+
+// Kaynak durumu → renk, ikon, kısa yazı
+const durumu = (d: string) =>
+  d === 'ok' || d === 'partial'
+    ? { renk: YESIL, ikon: 'checkmark-circle' as IkonAdi, yazi: t('Güncel') }
+    : d === 'ertelendi'
+      ? { renk: colors.text.secondary, ikon: 'pause-circle' as IkonAdi, yazi: t('Kapalı') }
+      : { renk: SARI, ikon: 'time' as IkonAdi, yazi: t('Gecikti') };
+
+function Bolum({ renk, children }: { renk: string; children: string }) {
+  return <Text style={[S.bolum, { color: renk }]}>{children}</Text>;
+}
 
 export default function DataScreen() {
   const [d, setD] = useState<SistemDurumu | null>(null);
@@ -23,159 +52,199 @@ export default function DataScreen() {
   const [hata, setHata] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
+      setHata(null);
       sistemApi.durum().then(setD, (e) => setHata(hataMetni(e)));
-      sistemApi.modelIzleme().then(setIz, () => setIz(null));
+      sistemApi.modelIzleme().then(setIz, () => setIz({ durum: 'veri_yok' }));
     }, []),
   );
   const eski = d?.kaynaklar.filter((k) => k.durum === 'failed' || k.durum === 'yok') ?? [];
   const z = d?.zamanlayici.son;
+  const basarili = z?.sonuc === 'basarili';
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Veri ve model" />
-          <Text style={styles.lead}>AI'nin kullandığı veriler nereden geliyor, en son ne zaman güncellendi, model canlıda nasıl gidiyor?</Text>
-          {hata && <Notice variant="danger" message={hata} />}
-          {!d && !hata && <ActivityIndicator color={colors.text.primary} />}
-          {eski.length > 0 && (
-            <Notice variant="warning" message={`${eski.map((s) => s.ad).join(', ')} güncellenemedi. Öneriler son bilinen değerlerle hesaplanıyor.`} />
-          )}
+    <RenkliEkran r={R} baslik={t('Veri ve model')} alt={t('Yapay zeka neye bakıyor?')} isiklar={[MAVI, MOR, YESIL, SARI]}>
+      {hata && <Text style={[S.hata, { textAlign: 'center' }]}>{hata}</Text>}
+      {!d && !hata && <ActivityIndicator color={MOR} style={{ marginVertical: spacing.xl }} />}
 
-          {d && (
-            <View style={styles.glass}>
-              <Text style={styles.cardHeading}>Veri kaynakları</Text>
-              {d.kaynaklar.map((k) => {
-                const ok = k.durum === 'ok' || k.durum === 'partial';
-                const ert = k.durum === 'ertelendi';
-                return (
-                  <View key={k.ad} style={styles.srcRow}>
-                    <Ionicons
-                      name={ok ? 'checkmark-circle' : ert ? 'pause-circle' : 'time'}
-                      size={20}
-                      color={ok ? colors.positive.text : ert ? colors.text.secondary : colors.warning.text}
-                    />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.bodyMedium}>{k.ad}</Text>
-                        <Text style={styles.small}>{ert ? 'ertelendi' : tarih(k.guncelleme)}</Text>
-                      </View>
-                      <Text style={styles.small}>{k.kaynak}</Text>
-                      {k.tamlik != null && (
-                        <>
-                          <View style={styles.track}>
-                            <View style={[styles.bar, { width: `${k.tamlik}%`, backgroundColor: k.tamlik >= 98 ? colors.positive.text : colors.warning.text }]} />
-                          </View>
-                          <Text style={styles.small}>
-                            Son günde fiyatı gelen varlık: %{k.tamlik.toLocaleString('tr-TR')}
-                            {k.tamlik < 98 && ' · eksikler sonraki güncellemede tamamlanır'}
-                          </Text>
-                        </>
-                      )}
-                      {k.not_ && <Text style={styles.small}>{k.not_}</Text>}
+      {d && (
+        <>
+          {/* ── GENEL DURUM ── */}
+          <View style={[S.kart, st.hero, { borderColor: hx(eski.length ? SARI : YESIL, 0.3) }]}>
+            <View style={[st.heroIsik, { backgroundColor: eski.length ? SARI : YESIL }]} pointerEvents="none" />
+            <View style={[st.heroIkon, { backgroundColor: hx(eski.length ? SARI : YESIL, 0.16) }]}>
+              <Ikon name={eski.length ? 'warning' : 'checkmark-circle'} size={26} color={eski.length ? SARI : YESIL} />
+            </View>
+            <Text style={st.heroBaslik}>{eski.length ? t('{a} gecikti', { a: eski.map((s) => s.ad).join(', ') }) : t('Veriler güncel')}</Text>
+            <Text style={[S.caption, { textAlign: 'center' }]}>
+              {eski.length ? t('Öneriler son bilinen değerlerle hesaplanıyor.') : t('Fiyatlar her gün 19:15\'te kendiliğinden yenilenir.')}
+            </Text>
+          </View>
+
+          {/* ── VERİ KAYNAKLARI ── */}
+          <Bolum renk={MAVI}>{t('Veri kaynakları')}</Bolum>
+          <View style={[S.kart, { borderColor: hx(MAVI, 0.18), paddingVertical: spacing.xs, gap: 0 }]}>
+            {d.kaynaklar.map((k, i) => {
+              const dr = durumu(k.durum);
+              return (
+                <View key={k.ad} style={[st.kaynak, i > 0 && S.ayrac]}>
+                  <View style={[st.ikonDaire, { backgroundColor: hx(dr.renk === colors.text.secondary ? '#94A3B8' : dr.renk, 0.14) }]}>
+                    <Ikon name={dr.ikon} size={18} color={dr.renk} />
+                  </View>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <View style={S.rowBetween}>
+                      <Text style={st.ad}>{k.ad}</Text>
+                      <Text style={[st.durumYazi, { color: dr.renk }]}>{dr.yazi}</Text>
                     </View>
-                  </View>
-                );
-              })}
-            </View>
-          )}
-
-          {d && (
-            <View style={styles.glass}>
-              <Text style={styles.cardHeading}>Günlük güncelleme</Text>
-              <View style={styles.kv}>
-                <Text style={styles.body}>Son çalışma</Text>
-                <Text style={styles.bodyMedium}>{z ? `${tarih(z.baslangic)} · ${z.sonuc === 'basarili' ? 'başarılı' : z.sonuc}` : 'henüz yok'}</Text>
-              </View>
-              <View style={styles.kv}>
-                <Text style={styles.body}>Süre</Text>
-                <Text style={styles.bodyMedium}>{z ? `${Math.round(z.sure_sn / 60)} dk ${Math.round(z.sure_sn % 60)} sn` : '—'}</Text>
-              </View>
-              <View style={styles.kv}>
-                <Text style={styles.body}>Son 7 çalışma</Text>
-                <Text style={styles.bodyMedium}>
-                  {d.zamanlayici.son_7_basarili}/{d.zamanlayici.son_7} başarılı
-                </Text>
-              </View>
-              <View style={styles.kv}>
-                <Text style={styles.body}>API (son 24 saat)</Text>
-                <Text style={styles.bodyMedium}>
-                  {d.api.istek} istek{d.api.p95_ms != null ? ` · p95 ${d.api.p95_ms} ms` : ''}
-                  {d.api.hata_orani != null ? ` · hata %${(d.api.hata_orani * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}` : ''}
-                </Text>
-              </View>
-              <Text style={styles.small}>Fiyatlar her gün 19:15'te (İstanbul) kendiliğinden güncellenir.</Text>
-            </View>
-          )}
-
-          {iz?.durum === 'ok' && (
-            <View style={styles.glass}>
-              <Text style={styles.cardHeading}>Model canlıda nasıl gidiyor?</Text>
-              <Text style={styles.small}>
-                {new Date(iz.baslangic).toLocaleDateString('tr-TR')} – {new Date(iz.son_gun).toLocaleDateString('tr-TR')} · {iz.gun} işlem günü.
-                Bu dönem modelin eğitimde ve testte hiç görmediği veridir.
-              </Text>
-              <LineChart
-                series={Object.entries(iz.modeller).map(([ad, m], i) => ({ name: ad.split(' (')[0], values: m.seri.map((v) => v * 100), color: RENK[i] }))}
-                height={150}
-              />
-              {Object.entries(iz.modeller).map(([ad, m], i) => (
-                <View key={ad} style={styles.kv}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-                    <View style={[styles.dot, { backgroundColor: RENK[i] }]} />
-                    <Text style={[styles.body, { flex: 1 }]} numberOfLines={2}>
-                      {ad}
+                    <Text style={S.caption} numberOfLines={1}>
+                      {k.kaynak}
+                      {k.guncelleme ? ` · ${tarih(k.guncelleme)}` : ''}
                     </Text>
+                    {k.tamlik != null && (
+                      <View style={st.tamlikSatir}>
+                        <View style={st.iz}>
+                          <View style={[st.dolu, { width: `${k.tamlik}%`, backgroundColor: k.tamlik >= 98 ? MAVI : SARI }]} />
+                        </View>
+                        <Text style={[st.tamlikYazi, { color: k.tamlik >= 98 ? MAVI : SARI }]}>%{k.tamlik.toLocaleString(YEREL)}</Text>
+                      </View>
+                    )}
+                    {k.tamlik != null && <Text style={st.kucuk}>{t('Bugün fiyatı gelen varlıklar')}</Text>}
+                    {k.not_ && k.tamlik == null && <Text style={st.kucuk}>{k.not_}</Text>}
                   </View>
-                  <Text style={[styles.bodyMedium, { color: m.TL.getiri >= 0 ? colors.positive.text : colors.negative.text }]}>
-                    {pct(m.TL.getiri)}
-                    {m.USD ? `  ·  $ ${pct(m.USD.getiri)}` : ''}
-                  </Text>
                 </View>
-              ))}
-              <Text style={styles.small}>{iz.aciklama} Geçmiş sonuçlar geleceği garanti etmez.</Text>
-            </View>
-          )}
+              );
+            })}
+          </View>
 
-          {d?.model && (
-            <View style={styles.glass}>
-              <Text style={styles.cardHeading}>Model</Text>
-              {[
-                ['Yayındaki model', d.model.ad ?? '—'],
-                ['Sürüm', d.model.surum],
-                ['Doğrulandığı tarih', new Date(d.model.egitim).toLocaleDateString('tr-TR')],
-                ['Gördüğü son veri', new Date(d.model.veri_sonu).toLocaleDateString('tr-TR')],
-              ].map(([k, v]) => (
-                <View key={k} style={styles.kv}>
-                  <Text style={styles.body}>{k}</Text>
-                  <Text style={styles.bodyMedium}>{v}</Text>
+          {/* ── GÜNLÜK GÜNCELLEME ── */}
+          <Bolum renk={YESIL}>{t('Günlük güncelleme')}</Bolum>
+          <View style={st.izgara}>
+            {[
+              { ad: t('Son çalışma'), deger: z ? tarih(z.baslangic) : t('Henüz yok'), alt: z ? (basarili ? t('başarılı') : z.sonuc) : '', renk: z && !basarili ? KIRMIZI : YESIL, ikon: 'refresh' as IkonAdi },
+              { ad: t('Süre'), deger: z ? `${Math.floor(z.sure_sn / 60)} dk ${Math.round(z.sure_sn % 60)} sn` : '—', alt: '', renk: MAVI, ikon: 'time' as IkonAdi },
+              {
+                ad: t('Son 7 gün'),
+                deger: `${d.zamanlayici.son_7_basarili}/${d.zamanlayici.son_7}`,
+                alt: t('başarılı'),
+                renk: d.zamanlayici.son_7_basarili === d.zamanlayici.son_7 ? YESIL : SARI,
+                ikon: 'calendar' as IkonAdi,
+              },
+              {
+                ad: t('Sunucu'),
+                deger: d.api.p95_ms != null ? `${Math.round(d.api.p95_ms)} ms` : t('{a} istek', { a: d.api.istek }),
+                alt: d.api.hata_orani != null ? t('hata %{a}', { a: (d.api.hata_orani * 100).toLocaleString(YEREL, { maximumFractionDigits: 1 }) }) : t('son 24 saat'),
+                renk: MOR,
+                ikon: 'pulse' as IkonAdi,
+              },
+            ].map((x) => (
+              <View key={x.ad} style={[S.ic, st.kutu, { borderColor: hx(x.renk, 0.25) }]}>
+                <View style={S.rowBetween}>
+                  <Text style={S.caption}>{x.ad}</Text>
+                  <Ikon name={x.ikon} size={14} color={x.renk} />
                 </View>
-              ))}
-              <Text style={styles.small}>
-                Markowitz maks-Sharpe her öneride son 1 yılın verisini kullanır; yeniden eğitim gerektirmez. RL modeli deneysel olarak seçilebilir.
-              </Text>
+                <Text style={st.kutuDeger} numberOfLines={1} adjustsFontSizeToFit>{x.deger}</Text>
+                {x.alt ? <Text style={[st.kucuk, { color: x.renk }]}>{x.alt}</Text> : null}
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+
+      {/* ── CANLI MODEL ── */}
+      {iz && (
+        <>
+          <Bolum renk={MOR}>{t('Model canlıda nasıl gidiyor?')}</Bolum>
+          <View style={[S.kart, { borderColor: hx(MOR, 0.2) }]}>
+            {iz.durum === 'ok' ? (
+              <>
+                <Text style={S.caption}>{t('{a}’dan beri · {b} gün. Modelin daha önce hiç görmediği veri.', { a: gunYaz(iz.baslangic), b: iz.gun })}</Text>
+                <PerformansGrafik
+                  gunler={iz.gunler}
+                  seriler={Object.entries(iz.modeller).map(([ad, m], i) => ({ ad: sadeAd(ad), degerler: m.seri.map((v) => v * 100), renk: CIZGI[i % CIZGI.length], kesikli: i > 0 && ad.startsWith('1/N') }))}
+                />
+                <View style={st.uclu}>
+                  {Object.entries(iz.modeller).map(([ad, m], i) => {
+                    const c = CIZGI[i % CIZGI.length];
+                    return (
+                      <View key={ad} style={[S.ic, st.yontem, { borderColor: hx(c, 0.3) }]}>
+                        <View style={st.row}>
+                          <View style={[st.nokta, { backgroundColor: c }]} />
+                          <Text style={st.yontemAd} numberOfLines={1}>{sadeAd(ad)}</Text>
+                        </View>
+                        <Text style={[st.kutuDeger, { color: m.TL.getiri >= 0 ? YESIL : KIRMIZI }]}>{pct(m.TL.getiri)}</Text>
+                        {m.USD && <Text style={st.kucuk}>dolarla {pct(m.USD.getiri)}</Text>}
+                      </View>
+                    );
+                  })}
+                </View>
+                <Text style={[st.kucuk, { textAlign: 'center' }]}>{t('Ayda bir yeniden dağıtılır, masraf dahil. Geçmiş sonuçlar garanti değildir.')}</Text>
+              </>
+            ) : (
+              <View style={st.bos}>
+                <Ikon name="time" size={20} color={MOR} />
+                <Text style={[S.caption, { flex: 1 }]}>{iz.aciklama ?? t('Henüz hesaplanmadı. İlk günlük güncellemeden sonra burada görünür.')}</Text>
+              </View>
+            )}
+          </View>
+        </>
+      )}
+
+      {/* ── MODEL ── */}
+      {d?.model && (
+        <>
+          <Bolum renk={SARI}>{t('Model')}</Bolum>
+          <View style={[S.kart, { borderColor: hx(SARI, 0.2) }]}>
+            <View style={st.modelUst}>
+              <View style={[st.ikonDaire, { width: 44, height: 44, borderRadius: 22, backgroundColor: hx(SARI, 0.15) }]}>
+                <Ikon name="sparkles" size={20} color={SARI} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={st.ad}>{d.model.ad ?? t('Yayındaki model')}</Text>
+                <View style={[S.hap, { backgroundColor: hx(SARI, 0.14), marginTop: 4 }]}>
+                  <Text style={[S.hapText, { color: SARI }]}>{t('Sürüm {a}', { a: d.model.surum })}</Text>
+                </View>
+              </View>
             </View>
-          )}
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+            <View style={st.ikili}>
+              <View style={[S.ic, { flex: 1 }]}>
+                <Text style={S.caption}>{t('Doğrulandı')}</Text>
+                <Text style={st.kutuDeger}>{new Date(d.model.egitim).toLocaleDateString(YEREL)}</Text>
+              </View>
+              <View style={[S.ic, { flex: 1 }]}>
+                <Text style={S.caption}>{t('Son verisi')}</Text>
+                <Text style={st.kutuDeger}>{new Date(d.model.veri_sonu).toLocaleDateString(YEREL)}</Text>
+              </View>
+            </View>
+            <Text style={st.kucuk}>{t('Her öneride son 1 yılın fiyatlarına bakar.')}</Text>
+          </View>
+        </>
+      )}
+    </RenkliEkran>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lead: { ...typography.body, color: colors.text.secondary },
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  srcRow: { flexDirection: 'row', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.06)', overflow: 'hidden', marginTop: 4 },
-  bar: { height: 6, borderRadius: 3 },
-  kv: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  body: { ...typography.body, color: colors.text.secondary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  small: { fontSize: 11, color: colors.text.secondary },
+const st = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hero: { alignItems: 'center', paddingVertical: spacing.lg, overflow: 'hidden', gap: 6 },
+  heroIsik: { position: 'absolute', top: -100, width: 240, height: 240, borderRadius: 120, opacity: 0.12 },
+  heroIkon: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  heroBaslik: { fontSize: 20, fontWeight: '800', color: colors.text.primary, textAlign: 'center' },
+  kaynak: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.sm + 2 },
+  ikonDaire: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  ad: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
+  durumYazi: { fontSize: 12, fontWeight: '800' },
+  tamlikSatir: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  iz: { flex: 1, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' },
+  dolu: { height: 6, borderRadius: 3 },
+  tamlikYazi: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  kucuk: { fontSize: 11, color: colors.text.secondary },
+  izgara: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  kutu: { width: '48%', flexGrow: 1 },
+  kutuDeger: { fontSize: 16, fontWeight: '800', color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  uclu: { flexDirection: 'row', gap: spacing.sm },
+  yontem: { flex: 1 },
+  yontemAd: { flex: 1, fontSize: 11, fontWeight: '700', color: colors.text.secondary },
+  nokta: { width: 8, height: 8, borderRadius: 4 },
+  bos: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, borderRadius: radius.md },
+  modelUst: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  ikili: { flexDirection: 'row', gap: spacing.sm },
 });

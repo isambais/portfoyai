@@ -14,9 +14,10 @@ from decimal import Decimal
 import pandas as pd
 from sqlalchemy import select, text
 
+from app.core.ayarlar import ayarlar
 from app.emir import hesap
 from app.modeller import Portfoy, PortfoyEvreni, Pozisyon, Varlik
-from app.oneri import markowitz, modeller
+from app.oneri import markowitz, modeller, tkan
 from app.oneri.risk import KATSAYI
 
 BANT = 0.10
@@ -65,12 +66,15 @@ async def mevcut_agirlik(db, p: Portfoy, gun: date) -> tuple[dict[int, float], f
     return ({a: v / V for a, v in deger.items()} if V > 0 else {}), V
 
 
-def aciklama(w: dict[str, float], nakit: float, risk: str) -> str:
+def aciklama(w: dict[str, float], nakit: float, risk: str, kod: str = 'maks_sharpe') -> str:
     ilk = sorted(w.items(), key=lambda x: -x[1])[:3]
     paylar = ', '.join(f'{s} %{v * 100:.1f}'.replace('.', ',') for s, v in ilk if v > 0)
-    return ('Markowitz: son 1 yılın günlük verileriyle hesaplanan maks-Sharpe ve düşük oynaklık dağılımları, '
-            f'{risk} risk profiline göre birleştirildi. En büyük paylar: {paylar}.' +
-            (f' Nakit %{nakit * 100:.1f}'.replace('.', ',') + ' (tek varlık sınırı %40).' if nakit > 0.005 else '') +
+    giris = ('Yapay zekâ modeli son 3 ayın fiyat hareketlerine bakarak bu dağılımı seçti. Model deneme aşamasında. '
+             if kod == 'sac_tkan' else
+             f'Son 1 yılın fiyatlarına bakarak {risk} profiline uygun, riski dengeli bir dağılım hazırlandı. ')
+    return (giris +
+            f'En büyük paylar: {paylar}.' +
+            (f' Nakit %{nakit * 100:.1f}'.replace('.', ',') + ' (bir yatırıma en fazla %40).' if nakit > 0.005 else '') +
             ' Geçmiş sonuçlar geleceği garanti etmez; yatırım tavsiyesi değildir.')
 
 
@@ -79,8 +83,11 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
     if p.deleted_at is not None:
         return 'silindi'
     kod = modeller.portfoy_modeli(p.model_config)
-    if kod != 'maks_sharpe':
-        return 'model_hazir_degil'                         # SAC-TKAN: ikinci aşama
+    if kod not in {'maks_sharpe', 'sac_tkan'}:
+        return 'model_hazir_degil'
+    # Model değişince süresi dolan bugünkü öneri silinir: yeni model aynı gün öneri verebilsin (günde tek öneri kuralı)
+    await db.execute(text("DELETE FROM recommendations r WHERE r.portfolio_id = :p AND r.rec_date = :gun AND r.status = 'expired' "
+                          'AND NOT EXISTS (SELECT 1 FROM rebalances b WHERE b.recommendation_id = r.id)'), {'p': p.id, 'gun': gun})
     var = await db.scalar(text('SELECT 1 FROM recommendations WHERE portfolio_id = :p AND rec_date = :gun'),
                           {'p': p.id, 'gun': gun})
     if var:
@@ -102,6 +109,13 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         'FROM users WHERE id = :uid'), {'uid': p.user_id})).one()
     katsayi = KATSAYI[risk]
     ayr = markowitz.maks_sharpe_ayrinti(px, katsayi)
+    if kod == 'sac_tkan':
+        # Yapay zekâ modeli dağılımı kendisi seçer; getiri/oynaklık/korelasyon açıklaması aynı geçmişten hesaplanır.
+        ai = await tkan.oner(db, gun, list(px.columns), (await mevcut_agirlik(db, p, gun))[0])
+        if isinstance(ai, str):
+            print(f'  · {p.name}: yapay zekâ modeli öneri üretemedi ({ai})', flush=True)
+            return ai
+        ayr = {**ayr, 'w': ai.reindex(px.columns).fillna(0.0), 'yontem': 'yapay_zeka'}
     w = ayr['w']
     w = w[w > 1e-6]
     if len(w) < EN_AZ_VARLIK or abs(float(w.sum()) - 1) > 1e-3:
@@ -119,7 +133,7 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         "INSERT INTO recommendations (portfolio_id, rec_date, model_version_id, risk_profile, confidence, explanation, "
         "agent_contrib, expected_cost_try) VALUES (:p, :d, :m, :r, 'medium', :e, CAST(:c AS jsonb), :k) RETURNING id"),
         dict(p=p.id, d=gun, m=ids[kod], r=risk,
-             e=aciklama(agirlik_s, max(0.0, 1 - float(w.sum())), risk),
+             e=aciklama(agirlik_s, max(0.0, 1 - float(w.sum())), risk, kod),
              c=json.dumps(dict(model=kod, fark=round(fark, 4), kucuk_degisiklik=fark < BANT, risk_katsayisi=katsayi,
                                varsayilan_profil=not test_cozuldu, aciklama=markowitz.aciklama_verisi(ayr, sembol))),
              k=Decimal(str(round(fark * V * float(hesap.ORAN), 2)))))
@@ -127,7 +141,21 @@ async def portfoy_icin(db, p: Portfoy, gun: date, ids: dict[str, int]) -> str:
         await db.execute(text(
             'INSERT INTO recommendation_weights (recommendation_id, asset_id, prev_weight, weight) VALUES (:r, :a, :p, :w)'),
             dict(r=rid, a=a, p=min(100.0, round(w0.get(a, 0) * 100, 2)), w=yuzde.get(a, 0.0)))
-    if fark >= BANT:
+    # FR-135: aynı günün temkinli / dengeli / cesur karışımları (öneri ekranında "Karışımını seç")
+    for profil, kat in ({} if kod == 'sac_tkan' else KATSAYI).items():   # yapay zekâ modeli risk profili almaz
+        ayr_p = ayr if profil == risk else markowitz.maks_sharpe_ayrinti(px, kat)
+        wp = ayr_p['w'][ayr_p['w'] > 1e-6]
+        if len(wp) < EN_AZ_VARLIK or abs(float(wp.sum()) - 1) > 1e-3:
+            continue
+        yp = yuzdeye({a: float(v) for a, v in wp.items()})
+        pf = markowitz.aciklama_verisi(ayr_p, sembol).get('portfoy') or {}
+        await db.execute(text(
+            'INSERT INTO recommendation_variants (recommendation_id, risk_profile, weights, volatility, expected_return) '
+            'VALUES (:r, :p, CAST(:w AS jsonb), :v, :g)'),
+            dict(r=rid, p=profil, w=json.dumps({sembol[a]: v for a, v in yp.items() if v > 0}),
+                 v=pf.get('oynaklik'), g=pf.get('getiri')))
+    # FR-113: bildirim eşiği, önerinin küçük değişiklik etiketinden bağımsızdır.
+    if fark > ayarlar().oneri_bildirim_esigi:
         from app.bildirim.olustur import ekle
         await ekle(db, p.id, 'rec_change', f'Yeni öneri: {p.name}',
                    f'Model portföyünün %{round(fark * 50)}\'ini yeniden dağıtmayı öneriyor. İncele, onayla ya da reddet.', f'/oneri/{p.id}')
@@ -151,6 +179,15 @@ async def aciklamalari_tamamla(db) -> int:
     return len(rows)
 
 
+async def _son_oneriyi_eskit(db, pid, gun: date) -> None:
+    """Hatalı günün önerisi yoksa, önceki son öneriyi ve ağırlıklarını koru (FR-112)."""
+    await db.execute(select(Portfoy.id).where(Portfoy.id == pid).with_for_update())
+    await db.execute(text(
+        'UPDATE recommendations SET is_stale = true WHERE id = (SELECT id FROM recommendations '
+        'WHERE portfolio_id = :p ORDER BY rec_date DESC LIMIT 1) AND rec_date < :gun'),
+        {'p': pid, 'gun': gun})
+
+
 async def hepsini_uret(db) -> dict:
     gun = await son_bist_gunu(db)
     if gun is None:
@@ -163,10 +200,18 @@ async def hepsini_uret(db) -> dict:
     for pid in pids:                                       # her portföy ayrı işlem: biri hata verirse diğerleri sürer
         try:
             s = await portfoy_icin(db, await db.get(Portfoy, pid), gun, ids)
+            if s in {'fiyat_yok', 'yetersiz_evren', 'model_hazir_degil'}:
+                await _son_oneriyi_eskit(db, pid, gun)
             await db.commit()
         except Exception as e:                             # noqa: BLE001
             await db.rollback()
             print(f'  ! öneri üretilemedi ({pid}): {type(e).__name__}: {e}'.splitlines()[0], flush=True)
+            try:
+                await _son_oneriyi_eskit(db, pid, gun)
+                await db.commit()
+            except Exception as stale_error:                # noqa: BLE001
+                await db.rollback()
+                print(f'  ! son öneri güncellenemedi ({pid}): {type(stale_error).__name__}', flush=True)
             s = 'hata'
         sayac[s] = sayac.get(s, 0) + 1
     return sayac

@@ -15,7 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { sections, type SectionKey } from '@/theme';
+import { colors, sections, type SectionKey } from '@/theme';
 
 // Uygulamanın ortak hareket parçaları. Hepsi telefonun "hareketi azalt" ayarına uyar.
 
@@ -36,12 +36,16 @@ export function Appear({ children, index = 0, style }: { children: ReactNode; in
 }
 
 // ── PressScale: basınca küçülüp yaylanarak geri gelir ─────────────────
+// Stil doğrudan basılabilir kutuya gider: genişlik/konum (yüzde, absolute) doğru çalışır.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 export function PressScale({ children, style, scaleTo = 0.95, ...rest }: Omit<PressableProps, 'style'> & { children: ReactNode; style?: StyleProp<ViewStyle>; scaleTo?: number }) {
   const scale = useSharedValue(1);
   const a = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
-    <Pressable
+    <AnimatedPressable
       {...rest}
+      style={[style, a]}
       onPressIn={(e) => {
         scale.value = withSpring(scaleTo, { damping: 15, stiffness: 400 });
         rest.onPressIn?.(e);
@@ -51,8 +55,8 @@ export function PressScale({ children, style, scaleTo = 0.95, ...rest }: Omit<Pr
         rest.onPressOut?.(e);
       }}
     >
-      <Animated.View style={[style, a]}>{children}</Animated.View>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }
 
@@ -152,8 +156,8 @@ export function GradientButton({
           { height: h, borderRadius: h / 2 },
           v === 'gradient' && { shadowColor: c.a, shadowOpacity: 0.4, shadowRadius: 14, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
           v === 'white' && st.white,
-          v === 'soft' && { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: c.light },
-          v === 'off' && { backgroundColor: '#CBD5E1' },
+          v === 'soft' && { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: c.light },
+          v === 'off' && { backgroundColor: colors.lineStrong },
           v === 'gradient' && glow,
         ]}
       >
@@ -173,7 +177,7 @@ export function GradientButton({
 
 const st = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 20 },
-  white: { backgroundColor: '#FFFFFF', shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
+  white: { backgroundColor: colors.surface, shadowColor: '#0F172A', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
   label: { fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
   shine: { position: 'absolute', top: 0, bottom: 0, width: 60, backgroundColor: 'rgba(255,255,255,0.28)' },
 });

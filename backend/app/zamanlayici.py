@@ -41,8 +41,12 @@ def son_basarili() -> datetime | None:
             k = json.loads(satir)
         except json.JSONDecodeError:
             continue
-        if k.get('sonuc') == 'basarili':
-            son = datetime.fromisoformat(k['baslangic'])
+        # Aynı dosyaya log satırları da yazılır ("günlük zincir bitti: basarili", içinde 'baslangic' yok): onları atla
+        if isinstance(k, dict) and k.get('sonuc') == 'basarili' and k.get('baslangic'):
+            try:
+                son = datetime.fromisoformat(k['baslangic'])
+            except ValueError:
+                continue
     return son
 
 

@@ -6,12 +6,12 @@ from sqlalchemy import text
 
 # kod → (semver, durum, görünen ad, yapılandırma, doğrulama ölçüleri)
 MODELLER = {
-    'maks_sharpe': ('v1.1', 'live', 'Markowitz (risk profilli)',
+    'maks_sharpe': ('v1.1', 'live', 'Klasik model',
                     dict(tur='markowitz', amac='maks_sharpe', pencere=252, kovaryans='ledoit_wolf', ust=0.40,
                          risk_ayari='minimum_varyans_karisimi', minimum_varyans_payi='lambda / (1 + lambda)',
                          siklik='günlük'),
                     dict(durum='Maks-Sharpe referansının risk profilli demo sürümü; ayrı backtest bekliyor')),
-    'sac_tkan': ('v0.1', 'candidate', 'SAC Transformer-KAN (deneysel)',
+    'sac_tkan': ('v0.1', 'candidate', 'Yapay zekâ modeli',
                  dict(tur='rl', algoritma='SAC', politika='VarlikTransformerKAN', gozlem='4 öznitelik + 8 SSL (yumuşak 5)',
                       sicaklik=1.0, bant=0.10, seed=5, siklik='günlük'),
                  dict(dogrulama_usd_sharpe=0.634, yayin_kapisi='geçemedi (NFR-032: 1/N 0,829, maks-Sharpe 0,890)')),

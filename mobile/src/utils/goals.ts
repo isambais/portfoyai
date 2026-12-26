@@ -1,8 +1,9 @@
 // FR-020 / FR-021: hedef hesapları
+import { t } from '@/i18n';
 import { EXPECTED_INFLATION, type Goal, TODAY_YM, type YM } from '@/data/mock';
 
 export const monthsBetween = (a: YM, b: YM) => (b.y - a.y) * 12 + (b.m - a.m);
-const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const MONTHS = [t('Oca'), t('Şub'), t('Mar'), t('Nis'), t('May'), t('Haz'), t('Tem'), t('Ağu'), t('Eyl'), t('Eki'), t('Kas'), t('Ara')];
 export const ymText = (d: YM) => `${MONTHS[d.m - 1]} ${d.y}`;
 
 /**

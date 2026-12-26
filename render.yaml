@@ -1,0 +1,30 @@
+# Render Blueprint — PortföyAI API (ücretsiz web servisi). Veritabanı Neon'da (DATABASE_URL).
+# Render panelinde: New → Blueprint → bu repo. "sync: false" olanların değerini panelde sen girersin
+# (yerel .env'dekilerle AYNI olmalı; özellikle VERI_ANAHTARI/HMAC_ANAHTARI — taşınan şifreli veriler ancak onlarla açılır).
+services:
+  - type: web
+    name: portfoyai-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ORTAM
+        value: gelistirme          # doğrulama kodları Render loglarına yazılır (SMTP/SMS kurulunca: canli)
+      - key: API_WORKERS
+        value: "1"                 # ücretsiz planda 512 MB bellek
+      - key: DATABASE_URL
+        sync: false                # Neon → Connection string (sslmode=require ile)
+      - key: VERI_ANAHTARI
+        sync: false
+      - key: HMAC_ANAHTARI
+        sync: false
+      - key: JWT_ANAHTARI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: EVDS_API_KEY
+        sync: false

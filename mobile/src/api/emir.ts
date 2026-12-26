@@ -1,5 +1,6 @@
 // Serbest al / sat, pozisyonlar ve işlem geçmişi (backend/app/api/emirler.py) — FR-035, FR-036, FR-129
 // Not: backend Decimal alanlarını metin gönderir ("5000.00") → burada sayıya çevrilir.
+import { YEREL } from '@/i18n';
 import { api } from '@/api/istemci';
 
 export type Yon = 'al' | 'sat';
@@ -125,4 +126,4 @@ export const emirApi = {
 };
 
 // Miktarı sade yaz: 4.987526 → "4,9875"; 1200 → "1.200"
-export const formatMiktar = (m: number) => m.toLocaleString('tr-TR', { maximumFractionDigits: m >= 100 ? 2 : 4 });
+export const formatMiktar = (m: number) => m.toLocaleString(YEREL, { maximumFractionDigits: m >= 100 ? 2 : 4 });

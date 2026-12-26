@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { useState } from 'react';
 import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
@@ -24,8 +25,8 @@ export function LineChart({
   height = 170,
   baseline = 100,
   format = defaultFormat,
-  unit = 'gün',
-  hint = "Hepsi 100'den başlar. Değerleri görmek için grafiğe dokun.",
+  unit = t('gün'),
+  hint = t('Hepsi 100\'den başlar. Değerleri görmek için grafiğe dokun.'),
 }: Props) {
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null); // parmağın olduğu gün (sıra no)
@@ -110,7 +111,7 @@ export function LineChart({
         ))}
       </View>
       <Text style={styles.hint}>
-        {hover === null ? hint : hover === n - 1 ? 'Bugün' : `${n - 1 - hover} ${unit} önce`}
+        {hover === null ? hint : hover === n - 1 ? t('Bugün') : t('{a} {b} önce', { a: n - 1 - hover, b: unit })}
       </Text>
     </View>
   );

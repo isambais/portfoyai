@@ -1,4 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t } from '@/i18n';
+import { Ikon } from '@/components/ikon';
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,8 +10,8 @@ import { colors, radius, spacing } from '@/theme';
 export function ScreenHeader({ title, right }: { title: string; right?: ReactNode }) {
   return (
     <View style={styles.bar}>
-      <Pressable style={styles.circleBtn} onPress={() => router.back()} accessibilityLabel="Geri">
-        <Ionicons name="arrow-back" size={20} color={colors.text.primary} />
+      <Pressable style={styles.circleBtn} onPress={() => router.back()} accessibilityLabel={t('Geri')}>
+        <Ikon name="arrow-back" size={20} color={colors.text.primary} />
       </Pressable>
       <Text style={styles.title} numberOfLines={1}>
         {title}
@@ -26,7 +27,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.full,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },

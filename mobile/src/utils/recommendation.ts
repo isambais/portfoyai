@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { mockRecommendation } from '@/data/mock';
 
 type Rec = typeof mockRecommendation;
@@ -11,9 +12,9 @@ export const assetName = (a: string) => (/^[A-Z/]+$/.test(a) ? a : a.toLowerCase
 
 // Büyük cümle: önerideki en büyük değişiklikten üretilir (sabit değil, NFR-053 sade dil)
 export const recommendationHeadline = (r: Rec) => {
-  if (r.confidence === 'Düşük') return 'AI bugün kararsız, acele etme.';
+  if (r.confidence === t('Düşük')) return t('AI bugün kararsız, acele etme.');
   const top = biggestChange(r);
   return top.to > top.from
-    ? `AI, ${assetName(top.asset)} tarafında fırsat görüyor`
-    : `AI, ${top.asset} için temkinli olmayı öneriyor`;
+    ? t('AI, {a} tarafında fırsat görüyor', { a: assetName(top.asset) })
+    : t('AI, {a} için temkinli olmayı öneriyor', { a: top.asset });
 };

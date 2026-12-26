@@ -5,7 +5,7 @@ değerler kullanılır (makro: yayın anına göre).
 """
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -113,3 +113,102 @@ async def _hesapla(db) -> Ozet:
     son_cekim = await db.scalar(text("SELECT max(finished_at) FROM fetch_runs WHERE status IN ('ok', 'partial')"))
     return Ozet(kurlar=kurlar, reel_baz=f'Ocak {gun.year}', makro=makro, kriz=kriz, son_fiyat_gunu=son_gun,
                 son_guncelleme=son_cekim, veri_eski=son_gun is None or (gun - son_gun).days > ESKI_GUN)
+
+
+# ── Piyasa sekmesi: bütün varlıkların fiyat listesi (FR-041, FR-048) ──
+class Fiyat(BaseModel):
+    sembol: str
+    ad: str
+    tur: str
+    sektor: str | None
+    fiyat: float | None          # son kapanış (TL; endekste puan)
+    gun: date | None
+    degisim_1g: float | None     # yüzde
+    degisim_1h: float | None     # 5 işlem günü
+    degisim_1a: float | None     # 21 işlem günü
+    degisim_1y: float | None     # 252 işlem günü
+    seri: list[float]            # son 30 kapanış
+
+
+_LISTE: dict = {}
+SIRA = {'index': 0, 'stock': 1, 'gold': 2, 'silver': 3, 'commodity': 4, 'fx': 5, 'crypto': 6}
+
+
+def _degisim(s: list[float], geri: int) -> float | None:
+    return round((s[-1] / s[-1 - geri] - 1) * 100, 2) if len(s) > geri and s[-1 - geri] > 0 else None
+
+
+@router.get('/fiyatlar', response_model=list[Fiyat], summary='Bütün varlıkların son fiyatı, değişimi ve 30 günlük çizgisi')
+async def fiyatlar(k: Kullanici = Depends(aktif_kullanici), db: AsyncSession = Depends(oturum_al)):
+    import time
+    simdi_ = time.monotonic()
+    if _LISTE.get('t', -1e9) > simdi_ - ONBELLEK_SN:
+        return _LISTE['v']
+    varliklar = (await db.execute(text('SELECT id, symbol, name, asset_type, sector FROM assets'))).all()
+    son = await db.scalar(text("SELECT max(trade_date) FROM prices_daily WHERE is_current AND quality <> 'suspect'"))
+    seriler: dict[int, list[tuple[date, float]]] = {}
+    if son:
+        for a, d, p in (await db.execute(text(
+                "SELECT asset_id, trade_date, close_try FROM prices_daily WHERE is_current AND quality <> 'suspect' "
+                'AND trade_date > :b ORDER BY trade_date'), {'b': son - timedelta(days=380)})).all():
+            seriler.setdefault(a, []).append((d, float(p)))
+    v = []
+    for i, s, ad, tur, sektor in varliklar:
+        x = seriler.get(i, [])
+        f = [p for _, p in x]
+        v.append(Fiyat(sembol=s, ad=ad, tur=tur, sektor=sektor, fiyat=f[-1] if f else None, gun=x[-1][0] if x else None,
+                       degisim_1g=_degisim(f, 1), degisim_1h=_degisim(f, 5), degisim_1a=_degisim(f, 21),
+                       degisim_1y=_degisim(f, 252), seri=[round(p, 4) for p in f[-30:]]))
+    v.sort(key=lambda r: (SIRA.get(r.tur, 9), r.sembol))
+    _LISTE.update(t=simdi_, v=v)
+    return v
+
+
+
+# ── İki yatırımı karşılaştır (FR-049): gerçek günlük kapanışlar, ikisi de 100'den başlar ──
+class KarsilastirmaSerisi(BaseModel):
+    kod: str
+    ad: str
+    seri: list[float]              # 100'den başlar
+    getiri: float                  # dönem getirisi (oran)
+
+
+class Karsilastirma(BaseModel):
+    tarihler: list[date]
+    a: KarsilastirmaSerisi
+    b: KarsilastirmaSerisi
+
+
+@router.get('/karsilastir', response_model=Karsilastirma, summary='İki yatırımın son N işlem günü (ikisi de 100\'den başlar)')
+async def karsilastir(a: str, b: str, gun: int = Query(22, ge=2, le=2600), k: Kullanici = Depends(aktif_kullanici),
+                      db: AsyncSession = Depends(oturum_al)):
+    if a == b:
+        raise HTTPException(422, 'İki farklı yatırım seç.')
+    adlar = dict((await db.execute(text('SELECT symbol, name FROM assets WHERE symbol = ANY(:s)'), {'s': [a, b]})).all())
+    eksik = [x for x in (a, b) if x not in adlar]
+    if eksik:
+        raise HTTPException(404, f'Bilinmeyen yatırım: {", ".join(eksik)}')
+    rows = (await db.execute(text(
+        "SELECT a.symbol, p.trade_date, p.close_try FROM prices_daily p JOIN assets a ON a.id = p.asset_id "
+        "WHERE p.is_current AND p.quality <> 'suspect' AND a.symbol = ANY(:s) "
+        "AND p.trade_date >= (SELECT min(t) FROM (SELECT DISTINCT p2.trade_date AS t FROM prices_daily p2 JOIN assets a2 "
+        "ON a2.id = p2.asset_id WHERE a2.symbol = ANY(:s) AND p2.is_current ORDER BY t DESC LIMIT :n) q) "
+        "ORDER BY p.trade_date"), {'s': [a, b], 'n': gun + 1})).all()
+    fiyat: dict[date, dict[str, float]] = {}
+    for s_, d, c in rows:
+        fiyat.setdefault(d, {})[s_] = float(c)
+    gunler = sorted(fiyat)
+    son = {a: None, b: None}
+    seri: dict[str, list[float | None]] = {a: [], b: []}
+    for d in gunler:                                          # boş günü bir önceki fiyatla doldur
+        for x in (a, b):
+            son[x] = fiyat[d].get(x, son[x])
+            seri[x].append(son[x])
+    ilk = next((i for i in range(len(gunler)) if seri[a][i] and seri[b][i]), None)
+    if ilk is None or len(gunler) - ilk < 2:
+        raise HTTPException(409, 'Bu iki yatırım için yeterli ortak fiyat geçmişi yok.')
+    out = {}
+    for x in (a, b):
+        v = seri[x][ilk:]
+        out[x] = KarsilastirmaSerisi(kod=x, ad=adlar[x], seri=[round(y / v[0] * 100, 2) for y in v], getiri=round(v[-1] / v[0] - 1, 4))
+    return Karsilastirma(tarihler=gunler[ilk:], a=out[a], b=out[b])

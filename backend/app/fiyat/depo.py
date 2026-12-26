@@ -17,7 +17,8 @@ VARLIK_CSV = PROJE / 'config' / 'varliklar.csv'
 async def baglan() -> asyncpg.Connection:
     a = ayarlar()
     return await asyncpg.connect(user=a.postgres_user, password=a.postgres_password, host=a.postgres_host,
-                                 port=a.postgres_port, database=a.postgres_db, timeout=5)
+                                 port=a.postgres_port, database=a.postgres_db,
+                                 **{**a.baglanti_ek, 'timeout': max(5, a.baglanti_ek['timeout'])})
 
 
 def yahoo_kodlari() -> dict[str, dict]:

@@ -228,3 +228,6 @@ logs/
 # Yük testi (backend/yuk): tokenlar ve ham sonuçlar
 backend/yuk/tokenlar.json
 backend/yuk/sonuc/
+
+# Neon taşıma yedeği (scripts/neon_tasi.ps1)
+*.dump

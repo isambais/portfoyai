@@ -1,4 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t as tx } from '@/i18n';
+import { Ikon, KUTUSUZ } from '@/components/ikon';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -39,10 +40,10 @@ export default function SignupScreen() {
 
   const t = (k: string) => setTouched((v) => ({ ...v, [k]: true }));
   const errs = {
-    name: name.trim().length < 2 ? 'Adını yaz' : null,
-    email: !emailOk(email) ? 'Geçerli bir e-posta yaz (ör. ad@mail.com)' : null,
-    phone: !phoneOk(phone) ? '5 ile başlayan 10 haneli numara yaz' : null,
-    pass: !passwordOk(pass) ? 'Şifre aşağıdaki kurallara uymuyor' : null,
+    name: name.trim().length < 2 ? tx('Adını yaz') : null,
+    email: !emailOk(email) ? tx('Geçerli bir e-posta yaz (ör. ad@mail.com)') : null,
+    phone: !phoneOk(phone) ? tx('5 ile başlayan 10 haneli numara yaz') : null,
+    pass: !passwordOk(pass) ? tx('Şifre aşağıdaki kurallara uymuyor') : null,
   };
   const infoOk = !errs.name && !errs.email && !errs.phone && !errs.pass;
 
@@ -75,19 +76,19 @@ export default function SignupScreen() {
   if (step === 1) {
     return (
       <AuthScreen
-        title="Hesabını oluştur"
-        sub="Sadece 4 bilgi istiyoruz. Bir dakikadan kısa sürer."
-        step={{ now: 1, total: 3, label: 'Bilgilerin' }}
+        title={tx('Hesabını oluştur')}
+        sub={tx('Sadece 4 bilgi istiyoruz. Bir dakikadan kısa sürer.')}
+        step={{ now: 1, total: 3, label: tx('Bilgilerin') }}
         footer={
           <>
-            <PrimaryButton label="Devam et" onPress={next} />
-            <LinkButton label="Zaten hesabın var mı? Giriş yap" onPress={() => router.replace('/giris')} />
+            <PrimaryButton label={tx('Devam et')} onPress={next} />
+            <LinkButton label={tx('Zaten hesabın var mı? Giriş yap')} onPress={() => router.replace('/giris')} />
           </>
         }
       >
-        <Field label="Adın" icon="person-outline" value={name} onChangeText={setName} onBlur={() => t('name')} placeholder="Adın ve soyadın" autoComplete="name" error={touched.name ? errs.name : null} />
+        <Field label={tx('Adın')} icon="person-outline" value={name} onChangeText={setName} onBlur={() => t('name')} placeholder={tx('Adın ve soyadın')} autoComplete="name" error={touched.name ? errs.name : null} />
         <Field
-          label="E-posta"
+          label={tx('E-posta')}
           icon="mail-outline"
           value={email}
           onChangeText={(v) => {
@@ -102,7 +103,7 @@ export default function SignupScreen() {
           error={touched.email ? errs.email : null}
         />
         <Field
-          label="Telefon"
+          label={tx('Telefon')}
           icon="call-outline"
           prefix="+90"
           value={prettyPhone(phone)}
@@ -111,23 +112,23 @@ export default function SignupScreen() {
             setDupe(false);
           }}
           onBlur={() => t('phone')}
-          placeholder="5XX XXX XX XX"
+          placeholder={tx('5XX XXX XX XX')}
           keyboardType="phone-pad"
           autoComplete="tel"
           error={touched.phone ? errs.phone : null}
         />
         <View style={{ gap: 8 }}>
-          <Field label="Şifre" icon="lock-closed-outline" value={pass} onChangeText={setPass} onBlur={() => t('pass')} placeholder="Bir şifre belirle" secure autoComplete="new-password" error={touched.pass ? errs.pass : null} />
+          <Field label={tx('Şifre')} icon="lock-closed-outline" value={pass} onChangeText={setPass} onBlur={() => t('pass')} placeholder={tx('Bir şifre belirle')} secure autoComplete="new-password" error={touched.pass ? errs.pass : null} />
           <Rules rules={passwordRules(pass)} password={pass} />
         </View>
 
         {dupe && (
           <InfoBox tone="error" icon="person-circle-outline">
-            Bu bilgiyle kayıtlı bir hesap var. Giriş yapmayı ya da şifreni sıfırlamayı dene.
+            {tx('Bu bilgiyle kayıtlı bir hesap var. Giriş yapmayı ya da şifreni sıfırlamayı dene.')}
           </InfoBox>
         )}
 
-        <InfoBox icon="shield-checkmark-outline">TC kimlik, adres ya da banka bilgisi istemiyoruz. Uygulamada gerçek para kullanılmaz.</InfoBox>
+        <InfoBox icon="shield-checkmark-outline">{tx('TC kimlik, adres ya da banka bilgisi istemiyoruz. Uygulamada gerçek para kullanılmaz.')}</InfoBox>
       </AuthScreen>
     );
   }
@@ -135,22 +136,22 @@ export default function SignupScreen() {
   // ── ② Onaylar (FR-005): ikisi de işaretlenmeden "Kayıt ol" pasif ──
   return (
     <AuthScreen
-      title="Son bir adım"
-      sub="Hesabını açmadan önce bunları okuyup onaylaman gerekiyor."
-      step={{ now: 2, total: 3, label: 'Onaylar' }}
+      title={tx('Son bir adım')}
+      sub={tx('Hesabını açmadan önce bunları okuyup onaylaman gerekiyor.')}
+      step={{ now: 2, total: 3, label: tx('Onaylar') }}
       onBack={() => setStep(1)}
-      footer={<PrimaryButton label={busy ? 'Hesap açılıyor…' : 'Kayıt ol'} onPress={finish} disabled={!kvkk || !risk || busy} icon="checkmark" />}
+      footer={<PrimaryButton label={busy ? tx('Hesap açılıyor…') : tx('Kayıt ol')} onPress={finish} disabled={!kvkk || !risk || busy} icon="checkmark" />}
     >
       <View style={a.card}>
         <Pressable style={styles.docHead} onPress={() => setOpenText((v) => !v)}>
-          <View style={styles.docIcon}>
-            <Ionicons name="document-text" size={18} color={colors.accent.default} />
+          <View style={[styles.docIcon, KUTUSUZ]}>
+            <Ikon name="document-text" size={18} color="#818CF8" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.docTitle}>KVKK aydınlatma metni</Text>
-            <Text style={a.small}>Sürüm {KVKK_CURRENT} · 2 dk okuma</Text>
+            <Text style={styles.docTitle}>{tx('KVKK aydınlatma metni')}</Text>
+            <Text style={a.small}>{tx('Sürüm {a} · 2 dk okuma', { a: KVKK_CURRENT })}</Text>
           </View>
-          <Ionicons name={openText ? 'chevron-up' : 'chevron-down'} size={18} color={colors.text.secondary} />
+          <Ikon name={openText ? 'chevron-up' : 'chevron-down'} size={18} color={colors.text.secondary} />
         </Pressable>
         {openText && (
           <View style={styles.docBody}>
@@ -164,27 +165,27 @@ export default function SignupScreen() {
         )}
         <View style={styles.divider} />
         <Check on={kvkk} onToggle={() => setKvkk((v) => !v)}>
-          <Text style={styles.checkText}>Aydınlatma metnini okudum, kişisel verilerimin bu metne göre işlenmesini kabul ediyorum.</Text>
+          <Text style={styles.checkText}>{tx('Aydınlatma metnini okudum, kişisel verilerimin bu metne göre işlenmesini kabul ediyorum.')}</Text>
         </Check>
       </View>
 
       <View style={a.card}>
         <View style={styles.docHead}>
-          <View style={[styles.docIcon, { backgroundColor: colors.warning.background }]}>
-            <Ionicons name="alert-circle" size={18} color={colors.warning.text} />
+          <View style={[styles.docIcon, { backgroundColor: 'rgba(251,191,36,0.14)' }, KUTUSUZ]}>
+            <Ikon name="alert-circle" size={18} color="#FBBF24" />
           </View>
-          <Text style={[styles.docTitle, { flex: 1 }]}>Yatırım tavsiyesi değildir</Text>
+          <Text style={[styles.docTitle, { flex: 1 }]}>{tx('Yatırım tavsiyesi değildir')}</Text>
         </View>
         <Text style={a.small}>
           PortföyAI bir eğitim simülatörüdür. AI önerileri tahmindir; yanılabilir ve geçmiş başarı geleceği garanti etmez. Gerçek para ile karar verirken bir uzmana danış.
         </Text>
         <View style={styles.divider} />
         <Check on={risk} onToggle={() => setRisk((v) => !v)}>
-          <Text style={styles.checkText}>Önerilerin yatırım tavsiyesi olmadığını anladım.</Text>
+          <Text style={styles.checkText}>{tx('Önerilerin yatırım tavsiyesi olmadığını anladım.')}</Text>
         </Check>
       </View>
 
-      {(!kvkk || !risk) && <Text style={[a.small, { textAlign: 'center' }]}>Devam etmek için iki kutuyu da işaretle.</Text>}
+      {(!kvkk || !risk) && <Text style={[a.small, { textAlign: 'center' }]}>{tx('Devam etmek için iki kutuyu da işaretle.')}</Text>}
       {error && <InfoBox tone="error" icon="alert-circle">{error}</InfoBox>}
     </AuthScreen>
   );
@@ -192,10 +193,10 @@ export default function SignupScreen() {
 
 const styles = StyleSheet.create({
   docHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  docIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
+  docIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(129,140,248,0.14)', alignItems: 'center', justifyContent: 'center' },
   docTitle: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
-  docBody: { gap: 10, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 12 },
+  docBody: { gap: 10, backgroundColor: '#121215', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', borderRadius: 14, padding: 12 },
   docH: { fontSize: 13, fontWeight: '700', color: colors.text.primary },
-  divider: { height: 1, backgroundColor: colors.edge, marginVertical: 2 },
+  divider: { height: 1, backgroundColor: 'rgba(255,255,255,0.06)', marginVertical: 2 },
   checkText: { fontSize: 14, lineHeight: 20, color: colors.text.primary },
 });

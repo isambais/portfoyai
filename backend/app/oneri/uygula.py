@@ -33,10 +33,15 @@ async def uygula_bir(db, rid, onay_gunu: date) -> str:
         "WHERE a.symbol = 'XU100' AND p.is_current AND p.trade_date > :g"), {'g': onay_gunu})
     if gun is None:
         return 'bekliyor'
-    r = (await db.execute(text('SELECT portfolio_id FROM recommendations WHERE id = :r'), {'r': rid})).first()
+    r = (await db.execute(text('SELECT portfolio_id, status, edited_weights FROM recommendations WHERE id = :r'),
+                          {'r': rid})).first()
     p = await db.get(Portfoy, r.portfolio_id, with_for_update=True)
-    hedef = {a: Decimal(w) / 100 for a, w in (await db.execute(text(
-        'SELECT asset_id, weight FROM recommendation_weights WHERE recommendation_id = :r'), {'r': rid})).all()}
+    duzenli = r.status == 'edited' and r.edited_weights            # v1.11: kullanıcı paylarını değiştirdiyse onlar uygulanır
+    if duzenli:
+        hedef = {int(a): Decimal(str(w)) / 100 for a, w in r.edited_weights.items()}
+    else:
+        hedef = {a: Decimal(w) / 100 for a, w in (await db.execute(text(
+            'SELECT asset_id, weight FROM recommendation_weights WHERE recommendation_id = :r'), {'r': rid})).all()}
     poz = {x.asset_id: x for x in await db.scalars(select(Pozisyon).where(Pozisyon.portfolio_id == p.id)
                                                     .with_for_update())}
     ids = sorted(set(hedef) | set(poz))
@@ -90,7 +95,7 @@ async def uygula_bir(db, rid, onay_gunu: date) -> str:
     await db.flush()
 
     yeni_w, _ = await _agirliklar(db, p, gun)
-    u = Uygulama(portfolio_id=p.id, recommendation_id=rid, kind='applied', executed_on=gun, old_weights=eski_w,
+    u = Uygulama(portfolio_id=p.id, recommendation_id=rid, kind='edited' if duzenli else 'applied', executed_on=gun, old_weights=eski_w,
                  new_weights=yeni_w, total_cost_try=maliyet, value_before_try=V.quantize(hesap.KURUS))
     db.add(u)
     await db.flush()

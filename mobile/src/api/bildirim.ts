@@ -3,7 +3,17 @@ import { api } from '@/api/istemci';
 
 export type Bildirim = { id: string; tur: string; baslik: string; metin: string; link: string | null; zaman: string; okundu: boolean };
 export type BildirimListesi = { okunmamis: number; bildirimler: Bildirim[] };
-export type BildirimAyarlari = { oneri: boolean; sessiz_bas: string; sessiz_bit: string };
+export type BildirimAyarlari = {
+  oneri: boolean;
+  sessiz_bas: string;
+  sessiz_bit: string;
+  haftalik_eposta?: boolean | null;
+  hedef?: boolean | null;
+  kriz?: boolean | null;
+  kisisel_alarm?: boolean | null;
+  gunluk_ozet?: boolean | null;
+  sessiz?: boolean | null; // sessiz saatler açık mı
+};
 
 const B = '/api/v1/bildirimler';
 const Y = { yetkili: true } as const;

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -47,7 +48,7 @@ export default function EditRecommendationScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.caption}>
-        Ağırlıkları kendine göre değiştir. Model önerisi her satırın altında yazıyor.
+        {t('Ağırlıkları kendine göre değiştir. Model önerisi her satırın altında yazıyor.')}
       </Text>
 
       {/* 1) Ağırlık düzenleyici */}
@@ -85,24 +86,24 @@ export default function EditRecommendationScreen() {
         />
       )}
       {tooBig.length > 0 && (
-        <Notice variant="warning" message={`${tooBig.join(', ')} %${MAX_WEIGHT} sınırını aşıyor.`} />
+        <Notice variant="warning" message={t('{a} %{b} sınırını aşıyor.', { a: tooBig.join(', '), b: MAX_WEIGHT })} />
       )}
 
       {/* 3) Canlı etki (FR-128) */}
       <Card>
-        <Text style={styles.h2}>Değişikliğinin etkisi</Text>
+        <Text style={styles.h2}>{t('Değişikliğinin etkisi')}</Text>
         <View style={styles.rowBetween}>
-          <Text style={styles.body}>Model önerisinden uzaklık</Text>
+          <Text style={styles.body}>{t('Model önerisinden uzaklık')}</Text>
           <Text style={styles.bodyMedium}>{formatPct(distance)}</Text>
         </View>
         <View style={styles.rowBetween}>
-          <Text style={styles.body}>Yaklaşık oynaklık</Text>
+          <Text style={styles.body}>{t('Yaklaşık dalgalanma')}</Text>
           <Text style={styles.bodyMedium}>
             {formatPct(Number(modelVol.toFixed(1)))} → {formatPct(Number(myVol.toFixed(1)))}
           </Text>
         </View>
         <View style={styles.rowBetween}>
-          <Text style={styles.body}>Tahmini işlem maliyeti</Text>
+          <Text style={styles.body}>{t('Tahmini işlem maliyeti')}</Text>
           <Text style={styles.bodyMedium}>{formatTL(cost.total)}</Text>
         </View>
       </Card>
@@ -113,7 +114,7 @@ export default function EditRecommendationScreen() {
           style={[styles.button, styles.secondary]}
           onPress={() => setWeights(Object.fromEntries(r.weights.map((w) => [w.asset, w.to])))}
         >
-          <Text style={[styles.buttonText, { color: colors.text.primary }]}>Modele dön</Text>
+          <Text style={[styles.buttonText, { color: colors.text.primary }]}>{t('Modele dön')}</Text>
         </Pressable>
         <Pressable
           style={[styles.button, valid ? styles.primary : styles.disabled]}
@@ -122,7 +123,7 @@ export default function EditRecommendationScreen() {
             router.push({ pathname: '/onay/[id]', params: { id: r.id, weights: JSON.stringify(weights) } })
           }
         >
-          <Text style={[styles.buttonText, { color: colors.text.inverse }]}>Uygula</Text>
+          <Text style={[styles.buttonText, { color: colors.text.inverse }]}>{t('Uygula')}</Text>
         </Pressable>
       </View>
 

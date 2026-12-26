@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, spacing, typography } from '@/theme';
@@ -6,8 +7,8 @@ import { colors, spacing, typography } from '@/theme';
 export default function InsightsScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.h2}>İçgörüler</Text>
-      <Text style={styles.caption}>Bu ekran yakında tasarlanacak.</Text>
+      <Text style={styles.h2}>{t('İçgörüler')}</Text>
+      <Text style={styles.caption}>{t('Bu ekran yakında tasarlanacak.')}</Text>
     </View>
   );
 }

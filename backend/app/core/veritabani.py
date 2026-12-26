@@ -16,7 +16,7 @@ motor = create_async_engine(
     max_overflow=10,
     pool_recycle=1800,
     pool_timeout=10,
-    connect_args={'timeout': 3},          # veritabanı yoksa 3 sn'de vazgeç (istek asılı kalmasın)
+    connect_args=ayarlar().baglanti_ek,   # veritabanı yoksa 3 sn'de vazgeç (bulutta SSL + 10 sn)
 )
 Oturum = async_sessionmaker(motor, expire_on_commit=False)
 

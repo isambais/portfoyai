@@ -43,3 +43,20 @@ def test_ozet(bos_makro, istemci, ali):
 def test_ozet_bos_veride_cokmez(bos_makro, istemci, ali):
     o = istemci.get('/api/v1/piyasa/ozet', headers=ali).json()
     assert o['kriz'] is None and o['veri_eski'] is True and [x['kod'] for x in o['kurlar']] == ['TRY', 'REEL']
+
+
+@pytest.mark.db
+def test_fiyat_listesi(istemci, ali):
+    from app.api import piyasa
+    piyasa._LISTE.clear()
+    g = bugun()
+    for i in range(30):
+        fiyat('THYAO', g - pd.Timedelta(days=29 - i), 100 + i)
+    assert istemci.get('/api/v1/piyasa/fiyatlar').status_code == 401
+    r = istemci.get('/api/v1/piyasa/fiyatlar', headers=ali)
+    assert r.status_code == 200, r.text
+    t = {x['sembol']: x for x in r.json()}['THYAO']
+    assert t['fiyat'] == 129 and t['degisim_1g'] == pytest.approx(100 * (129 / 128 - 1), abs=0.01)
+    assert t['degisim_1h'] == pytest.approx(100 * (129 / 124 - 1), abs=0.01) and t['degisim_1y'] is None
+    assert len(t['seri']) == 30 and t['tur'] == 'stock' and t['sektor']
+    assert {x['sembol']: x for x in r.json()}['BTC']['fiyat'] is None            # fiyatı olmayan varlık da listede

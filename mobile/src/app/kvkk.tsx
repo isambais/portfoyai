@@ -1,4 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t } from '@/i18n';
+import { Ikon } from '@/components/ikon';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -18,29 +19,29 @@ export default function KvkkUpdateScreen() {
   return (
     <AuthScreen
       back={false}
-      title="Aydınlatma metni güncellendi"
-      sub="Devam etmeden önce neyin değiştiğine bir göz at."
+      title={t('Aydınlatma metni güncellendi')}
+      sub={t('Devam etmeden önce neyin değiştiğine bir göz at.')}
       footer={
         <>
-          <PrimaryButton label="Onayla ve devam et" onPress={() => enterApp()} disabled={!ok} icon="checkmark" />
-          <LinkButton label="Kabul etmiyorum" onPress={() => setRefuse(true)} />
+          <PrimaryButton label={t('Onayla ve devam et')} onPress={() => enterApp()} disabled={!ok} icon="checkmark" />
+          <LinkButton label={t('Kabul etmiyorum')} onPress={() => setRefuse(true)} />
         </>
       }
     >
       <View style={styles.versions}>
         <View style={styles.ver}>
-          <Text style={styles.verLabel}>Onayladığın</Text>
+          <Text style={styles.verLabel}>{t('Onayladığın')}</Text>
           <Text style={styles.verOld}>{KVKK_USER}</Text>
         </View>
-        <Ionicons name="arrow-forward" size={18} color={colors.text.secondary} />
+        <Ikon name="arrow-forward" size={18} color={colors.text.secondary} />
         <View style={styles.ver}>
-          <Text style={styles.verLabel}>Yeni sürüm</Text>
+          <Text style={styles.verLabel}>{t('Yeni sürüm')}</Text>
           <Text style={styles.verNew}>{KVKK_CURRENT}</Text>
         </View>
       </View>
 
       <View style={a.card}>
-        <Text style={styles.h}>Ne değişti?</Text>
+        <Text style={styles.h}>{t('Ne değişti?')}</Text>
         {KVKK_CHANGES.map((c) => (
           <View key={c} style={a.row}>
             <View style={styles.dot} />
@@ -48,8 +49,8 @@ export default function KvkkUpdateScreen() {
           </View>
         ))}
         <Pressable style={[a.row, { marginTop: 4 }]} onPress={() => setOpen((v) => !v)}>
-          <Text style={a.linkInline}>{open ? 'Tam metni gizle' : 'Tam metni oku'}</Text>
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accent.default} />
+          <Text style={a.linkInline}>{open ? t('Tam metni gizle') : t('Tam metni oku')}</Text>
+          <Ikon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.accent.default} />
         </Pressable>
         {open && (
           <View style={styles.doc}>
@@ -64,14 +65,14 @@ export default function KvkkUpdateScreen() {
       </View>
 
       <Check on={ok} onToggle={() => setOk((v) => !v)}>
-        <Text style={styles.body}>Güncellenen aydınlatma metnini okudum ve kabul ediyorum.</Text>
+        <Text style={styles.body}>{t('Güncellenen aydınlatma metnini okudum ve kabul ediyorum.')}</Text>
       </Check>
 
       {refuse && (
         <InfoBox tone="warn">
           Onay vermeden uygulamayı kullanamazsın. İstersen Profil {'>'} Gizlilik’ten verilerini indirip hesabını silebilirsin.{' '}
           <Text style={{ fontWeight: '700', textDecorationLine: 'underline' }} onPress={() => router.replace('/hosgeldin')}>
-            Çıkış yap
+            {t('Çıkış yap')}
           </Text>
         </InfoBox>
       )}
@@ -88,6 +89,6 @@ const styles = StyleSheet.create({
   h: { fontSize: 15, fontWeight: '700', color: colors.text.primary },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent.default },
   body: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.text.primary },
-  doc: { gap: 10, backgroundColor: '#FFFFFF', borderRadius: 14, padding: 12 },
+  doc: { gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 12 },
   docH: { fontSize: 13, fontWeight: '700', color: colors.text.primary },
 });

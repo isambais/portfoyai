@@ -25,3 +25,20 @@ def test_log_maskeleme():                                   # NFR-018
     m = maskele('kayıt: isambais23@gmail.com, tel 0532 123 45 67')
     assert 'isambais23' not in m and 'is***@gmail.com' in m
     assert '123 45' not in m and '532 *** ** 67' in m
+
+
+
+def test_son_basarili_log_satirlarini_atlar(tmp_path, monkeypatch):
+    """Logger aynı dosyaya 'sonuc' alanlı ama 'baslangic'sız satır yazar; zamanlayıcı çökmemeli."""
+    import json
+
+    from app import zamanlayici as z
+    dosya = tmp_path / 'zamanlayici.jsonl'
+    dosya.write_text('\n'.join([
+        json.dumps({'baslangic': '2026-12-20T19:15:00+03:00', 'sonuc': 'basarili', 'sure_sn': 80}),
+        json.dumps({'zaman': '2026-12-20T16:16:23+00:00', 'mesaj': 'günlük zincir bitti: basarili', 'sonuc': 'basarili'}),
+        'bozuk satır',
+        json.dumps({'baslangic': 'tarih-değil', 'sonuc': 'basarili'}),
+    ]), encoding='utf-8')
+    monkeypatch.setattr(z, 'KAYIT', dosya)
+    assert z.son_basarili().isoformat() == '2026-12-20T19:15:00+03:00'

@@ -41,6 +41,8 @@ services:
     volumes:
       - ./data:/proj/data
       - ./logs:/proj/logs
+      - ./config/logolar:/proj/config/logolar:ro   # şirket logoları: dosya ekleyince yeniden derleme gerekmez
+      - ./config/kategoriler:/proj/config/kategoriler:ro   # piyasa kategori fotoğrafları
     depends_on:
       db:
         condition: service_healthy
