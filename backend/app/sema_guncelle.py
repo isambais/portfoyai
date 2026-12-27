@@ -44,6 +44,10 @@ async def _uygulanmis(b, kontrol) -> bool:
 
 
 async def _ana():
+    from app.core.ayarlar import ayarlar
+    a = ayarlar()
+    # Şifre yazılmaz; yalnız nereye bağlanmaya çalıştığımız (bulutta yanlış adresi bulmak için)
+    print(f'Veritabanı: {a.postgres_host}:{a.postgres_port}/{a.postgres_db} (ssl={a.postgres_ssl})', flush=True)
     b = await baglan()
     try:
         for dosya, kontrol in KONTROL.items():

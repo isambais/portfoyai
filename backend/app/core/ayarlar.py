@@ -57,8 +57,13 @@ class Ayarlar(BaseSettings):
 
     @model_validator(mode='after')
     def _adresten_doldur(self):
-        if self.database_url:
-            u = urlsplit(self.database_url)
+        adres = self.database_url.strip().strip('"').strip("'").strip()
+        if '=' in adres.split('://', 1)[0]:            # yanlışlıkla "NEON_DATABASE_URL=postgresql://..." yapıştırıldıysa
+            adres = adres.split('=', 1)[1].strip().strip('"').strip("'")
+        if adres.startswith('postgres://'):
+            adres = 'postgresql://' + adres[len('postgres://'):]
+        if adres:
+            u = urlsplit(adres)
             self.postgres_user = unquote(u.username or self.postgres_user)
             self.postgres_password = unquote(u.password or '')
             self.postgres_host = u.hostname or self.postgres_host

@@ -13,3 +13,11 @@ def test_database_url_ayristirma():
 def test_yerel_varsayilan():
     a = Ayarlar(database_url='', postgres_ssl=False)
     assert a.baglanti_ek == {'timeout': 3}
+
+
+def test_yanlis_yapistirma_toleransi():
+    for d in ['  "postgresql://k:s@h.neon.tech/db?sslmode=require"\n',
+              'NEON_DATABASE_URL=postgresql://k:s@h.neon.tech/db?sslmode=require',
+              'postgres://k:s@h.neon.tech/db?sslmode=require']:
+        a = Ayarlar(database_url=d)
+        assert (a.postgres_host, a.postgres_user, a.postgres_db, a.postgres_ssl) == ('h.neon.tech', 'k', 'db', True)
