@@ -16,11 +16,11 @@ function temaOku(): TemaSecimi {
     const v = SecureStore.getItem(TEMA_ANAHTAR);
     if (v === 'Aydınlık' || v === 'Karanlık' || v === 'Sistem') return v;
   } catch {}
-  return 'Aydınlık';
+  return 'Karanlık';   // uygulamanın tasarımı siyah zemin üzerine: ilk kurulumda karanlık
 }
 
 export const temaSecimi: TemaSecimi = temaOku();
-export const karanlik = temaSecimi === 'Karanlık' || (temaSecimi === t('Sistem') && Appearance.getColorScheme() === 'dark');
+export const karanlik = temaSecimi === 'Karanlık' || (temaSecimi === 'Sistem' && Appearance.getColorScheme() === 'dark');
 
 // Yeni seçimi kaydet ve uygulamayı yeniden yükle (bütün ekranlar yeni renklerle çizilir)
 export function temaKaydet(secim: TemaSecimi): boolean {

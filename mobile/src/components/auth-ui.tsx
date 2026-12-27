@@ -28,6 +28,9 @@ type IconName = IkonAdi;
 // Giriş/Kayıt ekranlarının ortak parçaları — sistem tasarımı: tam siyah zemin, üstten indigo ışık,
 // ince kenarlı koyu alanlar, parlayan indigo ana buton (diğer ekranlarla aynı dil).
 const VURGU = '#818CF8';
+// Giriş ekranları her temada siyah: yazılar da temadan bağımsız açık renk
+const YAZI = '#FFFFFF';
+const YAZI_SOLUK = 'rgba(255,255,255,0.6)';
 const VURGU_YAZI = '#0B0D2A';
 const KART = '#0C0C0E';
 const IC = '#121215';
@@ -84,7 +87,7 @@ export function AuthScreen({
           <View style={s.top}>
             {back ? (
               <PressScale scaleTo={0.88} style={s.circle} onPress={() => (onBack ? onBack() : router.canGoBack() ? router.back() : router.replace('/hosgeldin'))} accessibilityLabel={tx('Geri')}>
-                <Ikon name="arrow-back" size={20} color={colors.text.primary} />
+                <Ikon name="arrow-back" size={20} color={YAZI} />
               </PressScale>
             ) : (
               <View style={{ width: 40 }} />
@@ -141,7 +144,7 @@ export function Field({
       {/* collapsable={false} + sabit elevation: odakta stil değişince Android görünümü yeniden kurup
           TextInput'u düşürmesin (klavye açılıp hemen kapanıyor, alan "dokunuldu" sayılıp hata gösteriyordu) */}
       <View collapsable={false} style={[s.field, s.fieldGlow, focus && s.fieldFocus, focus && s.fieldGlowOn, !!error && s.fieldErr]}>
-        <Ikon name={icon} size={18} color={error ? '#F87171' : focus ? VURGU : colors.text.secondary} />
+        <Ikon name={icon} size={18} color={error ? '#F87171' : focus ? VURGU : YAZI_SOLUK} />
         {prefix && <Text style={s.prefix}>{prefix}</Text>}
         <TextInput
           {...rest}
@@ -159,7 +162,7 @@ export function Field({
         />
         {secure && (
           <PressScale scaleTo={0.8} hitSlop={10} onPress={() => setShow((v) => !v)} accessibilityLabel={show ? tx('Şifreyi gizle') : tx('Şifreyi göster')} style={[s.eye, show && s.eyeOn]}>
-            <Ikon name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={show ? VURGU : colors.text.secondary} />
+            <Ikon name={show ? 'eye-off-outline' : 'eye-outline'} size={19} color={show ? VURGU : YAZI_SOLUK} />
           </PressScale>
         )}
       </View>
@@ -186,7 +189,7 @@ export function PrimaryButton({ label, onPress, disabled, icon = 'arrow-forward'
 export function LinkButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled} hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 6 }}>
-      <Text style={[s.link, disabled && { color: colors.text.secondary }]}>{label}</Text>
+      <Text style={[s.link, disabled && { color: YAZI_SOLUK }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -200,7 +203,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         return (
           <Pressable key={o.key} style={[s.segItem, on && s.segOn]} onPress={() => onChange(o.key)}>
             {on && <Animated.View entering={ZoomIn.springify().damping(14)} style={[StyleSheet.absoluteFill, { borderRadius: radius.full, backgroundColor: VURGU }]} />}
-            <Ikon name={o.icon} size={16} color={on ? VURGU_YAZI : colors.text.secondary} />
+            <Ikon name={o.icon} size={16} color={on ? VURGU_YAZI : YAZI_SOLUK} />
             <Text style={[s.segText, on && { color: VURGU_YAZI }]}>{o.label}</Text>
           </Pressable>
         );
@@ -443,15 +446,15 @@ export function OtpStep({
           onPress={again}
           disabled={resend > 0}
         >
-          <Ikon name="refresh" size={15} color={resend > 0 ? colors.text.secondary : renk} />
-          <Text style={[s.tTekrarYazi, { color: resend > 0 ? colors.text.secondary : renk }]}>
+          <Ikon name="refresh" size={15} color={resend > 0 ? YAZI_SOLUK : renk} />
+          <Text style={[s.tTekrarYazi, { color: resend > 0 ? YAZI_SOLUK : renk }]}>
             {resend > 0 ? tx('Tekrar gönder · {a} sn', { a: resend }) : tx('Kodu tekrar gönder')}
           </Text>
         </Pressable>
         {sent && <Text style={[s.timer, { color: '#34D399' }]}>{tx('Yeni kod gönderildi. Eski kod artık geçersiz.')}</Text>}
 
         <View style={s.demo}>
-          <Ikon name="flask-outline" size={14} color={colors.text.secondary} />
+          <Ikon name="flask-outline" size={14} color={YAZI_SOLUK} />
           <Text style={s.demoText}>{onSubmit ? tx('Geliştirme: kod backend terminalinde yazar') : tx('Demo: kod her zaman {a}', { a: DEMO.code })}</Text>
         </View>
       </View>
@@ -514,7 +517,7 @@ export function OtpStep({
       {sent && <InfoBox tone="ok">{tx('Yeni kod gönderildi. Eski kod artık geçersiz.')}</InfoBox>}
 
       <View style={s.demo}>
-        <Ikon name="flask-outline" size={14} color={colors.text.secondary} />
+        <Ikon name="flask-outline" size={14} color={YAZI_SOLUK} />
         <Text style={s.demoText}>{onSubmit ? tx('Geliştirme: kod backend terminalinde yazar') : tx('Demo: kod her zaman {a}', { a: DEMO.code })}</Text>
       </View>
     </View>
@@ -522,8 +525,8 @@ export function OtpStep({
 }
 
 export const authStyles = StyleSheet.create({
-  small: { fontSize: 13, lineHeight: 19, color: colors.text.secondary },
-  bold: { fontWeight: '700', color: colors.text.primary },
+  small: { fontSize: 13, lineHeight: 19, color: YAZI_SOLUK },
+  bold: { fontWeight: '700', color: YAZI },
   linkInline: { color: VURGU, fontWeight: '700' },
   card: { backgroundColor: KART, borderRadius: 22, borderWidth: 1, borderColor: hafif(0.14), padding: spacing.md, gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -539,8 +542,8 @@ const s = StyleSheet.create({
   stepText: { fontSize: 12, color: '#C7D2FE', fontWeight: '700', letterSpacing: 0.4 },
 
   content: { padding: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: spacing.xs },
-  title: { fontSize: 28, lineHeight: 34, fontWeight: '800', color: colors.text.primary, letterSpacing: -0.4 },
-  sub: { fontSize: 15, lineHeight: 22, color: colors.text.secondary },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '800', color: YAZI, letterSpacing: -0.4 },
+  sub: { fontSize: 15, lineHeight: 22, color: YAZI_SOLUK },
   footer: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, paddingTop: spacing.sm, gap: spacing.sm },
 
   label: { fontSize: 12, fontWeight: '700', letterSpacing: 0.8, color: '#C7D2FE', textTransform: 'uppercase', marginLeft: 4 },
@@ -555,8 +558,8 @@ const s = StyleSheet.create({
   meterBar: { flex: 1, height: 6, borderRadius: 3 },
   meterText: { fontSize: 13, fontWeight: '700', minWidth: 72, textAlign: 'right' },
   fieldErr: { borderColor: '#F87171', backgroundColor: 'rgba(248,113,113,0.06)' },
-  prefix: { fontSize: 16, color: colors.text.primary, fontWeight: '600' },
-  input: { flex: 1, fontSize: 16, color: colors.text.primary, paddingVertical: 14, outlineWidth: 0 } as object,
+  prefix: { fontSize: 16, color: YAZI, fontWeight: '600' },
+  input: { flex: 1, fontSize: 16, color: YAZI, paddingVertical: 14, outlineWidth: 0 } as object,
   errRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   errText: { fontSize: 13, color: '#F87171', flexShrink: 1 },
 
@@ -581,7 +584,7 @@ const s = StyleSheet.create({
   seg: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: radius.full, padding: 4 },
   segItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: radius.full, paddingVertical: 10 },
   segOn: { shadowColor: VURGU, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
-  segText: { fontSize: 14, fontWeight: '600', color: colors.text.secondary },
+  segText: { fontSize: 14, fontWeight: '600', color: YAZI_SOLUK },
 
   check: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 4 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center', marginTop: 1, backgroundColor: IC },
@@ -589,25 +592,25 @@ const s = StyleSheet.create({
 
   rules: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: -2 },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  ruleText: { fontSize: 13, color: colors.text.secondary },
+  ruleText: { fontSize: 13, color: YAZI_SOLUK },
 
   info: { flexDirection: 'row', gap: 8, borderRadius: 16, borderWidth: 1, padding: 12, alignItems: 'flex-start' },
   infoText: { flex: 1, fontSize: 13, lineHeight: 19, fontWeight: '500' },
 
   target: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.glass, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: colors.edge },
   targetIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
-  targetLabel: { fontSize: 12, color: colors.text.secondary },
-  targetValue: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
+  targetLabel: { fontSize: 12, color: YAZI_SOLUK },
+  targetValue: { fontSize: 16, fontWeight: '700', color: YAZI },
   boxes: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   otp: { flex: 1, maxWidth: 52, height: 60, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   otpFilled: { borderColor: '#C7D2FE' },
   otpActive: { borderColor: colors.accent.default },
   otpErr: { borderColor: colors.negative.icon },
-  otpText: { fontSize: 24, fontWeight: '700', color: colors.text.primary },
+  otpText: { fontSize: 24, fontWeight: '700', color: YAZI },
   hiddenInput: { position: 'absolute', opacity: 0, width: '100%', height: '100%' },
-  timer: { textAlign: 'center', fontSize: 13, color: colors.text.secondary },
+  timer: { textAlign: 'center', fontSize: 13, color: YAZI_SOLUK },
   demo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, opacity: 0.8 },
-  demoText: { fontSize: 12, color: colors.text.secondary },
+  demoText: { fontSize: 12, color: YAZI_SOLUK },
   // sistem tasarımı (renk verildiğinde)
   tTarget: { backgroundColor: '#0C0C0E', borderRadius: 20 },
   tOtp: { backgroundColor: '#121215', borderColor: 'rgba(255,255,255,0.08)', borderRadius: 16 },

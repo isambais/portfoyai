@@ -11,6 +11,7 @@ import { AppState } from 'react-native';
 import { ARKA_PLAN_SN, kilit } from '@/api/kilit';
 import { UyariAlani } from '@/components/uyari';
 import { BaglantiPaneli } from '@/components/baglanti-paneli';
+import { sunucuyuUyandir } from '@/api/istemci';
 import { colors, karanlik } from '@/theme';
 
 // Pencerenin en alttaki zemini de temaya uysun (ekran geçişlerinde beyaz parlama olmasın)
@@ -24,6 +25,7 @@ const TEMA = karanlik
 const ZEMIN = { contentStyle: { backgroundColor: colors.background.screen } };
 
 export default function RootLayout() {
+  useEffect(() => sunucuyuUyandir(), []);
   // FR-138: uygulama 60 sn'den uzun arka planda kaldıysa dönüşte PIN iste (kilit ekranı mevcut ekranın üstüne açılır)
   useEffect(() => {
     let arkaPlan = 0;

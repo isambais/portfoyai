@@ -55,10 +55,18 @@ type Secenek = {
   yontem?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   govde?: unknown;
   yetkili?: boolean;
-  sure?: number; // ms, varsayılan 10 sn
+  sure?: number; // ms, varsayılan 15 sn (sunucu uyanana kadar 70 sn)
 };
 
-async function gonder(yol: string, { yontem = 'GET', govde, yetkili = false, sure = 10_000 }: Secenek): Promise<Response> {
+// Ücretsiz bulut sunucusu boştayken uyur ve ilk istekte ~50 sn'de uyanır: sunucudan ilk yanıt gelene kadar 70 sn beklenir,
+// sonra 15 sn. Uygulama açılırken sunucuyu uyandırmak için de bir kez /health çağrılır (sunucuyuUyandir).
+let isindi = false;
+export function sunucuyuUyandir() {
+  fetch(API + '/health').then(() => { isindi = true; }, () => {});
+}
+
+async function gonder(yol: string, { yontem = 'GET', govde, yetkili = false, sure }: Secenek): Promise<Response> {
+  sure ??= isindi ? 15_000 : 70_000;
   const token = yetkili ? await oturum.erisim() : null;
   const iptal = new AbortController();
   const zaman = setTimeout(() => iptal.abort(), sure);
@@ -68,6 +76,9 @@ async function gonder(yol: string, { yontem = 'GET', govde, yetkili = false, sur
       headers: { 'Content-Type': 'application/json', 'Accept-Language': dil, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: govde === undefined ? undefined : JSON.stringify(govde),
       signal: iptal.signal,
+    }).then((c) => {
+      isindi = true;
+      return c;
     });
   } catch {
     if (iptal.signal.aborted) throw new ApiHatasi(0, t('Sunucu geç yanıt verdi. Tekrar dene.'), 'zaman');
