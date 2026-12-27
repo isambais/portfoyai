@@ -60,6 +60,8 @@ class Ayarlar(BaseSettings):
         adres = self.database_url.strip().strip('"').strip("'").strip()
         if '=' in adres.split('://', 1)[0]:            # yanlışlıkla "NEON_DATABASE_URL=postgresql://..." yapıştırıldıysa
             adres = adres.split('=', 1)[1].strip().strip('"').strip("'")
+        if adres.count('://') > 1:                       # adres iki kez/iç içe yapıştırıldıysa son tam adresi al
+            adres = adres[adres.rindex('postgres'):] if 'postgres' in adres else adres
         if adres.startswith('postgres://'):
             adres = 'postgresql://' + adres[len('postgres://'):]
         if adres:
@@ -67,6 +69,9 @@ class Ayarlar(BaseSettings):
             self.postgres_user = unquote(u.username or self.postgres_user)
             self.postgres_password = unquote(u.password or '')
             self.postgres_host = u.hostname or self.postgres_host
+            # Neon'un havuzlu adresi (…-pooler.…) asyncpg'nin hazır sorgularıyla sorun çıkarır: doğrudan adrese çevir
+            if self.postgres_host.endswith('.neon.tech'):
+                self.postgres_host = self.postgres_host.replace('-pooler.', '.', 1)
             self.postgres_port = u.port or 5432
             self.postgres_db = u.path.lstrip('/') or self.postgres_db
             if 'sslmode=require' in (u.query or '') or 'sslmode=verify' in (u.query or ''):

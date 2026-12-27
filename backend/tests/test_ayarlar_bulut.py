@@ -21,3 +21,13 @@ def test_yanlis_yapistirma_toleransi():
               'postgres://k:s@h.neon.tech/db?sslmode=require']:
         a = Ayarlar(database_url=d)
         assert (a.postgres_host, a.postgres_user, a.postgres_db, a.postgres_ssl) == ('h.neon.tech', 'k', 'db', True)
+
+
+def test_ic_ice_yapistirma():
+    a = Ayarlar(database_url='postgresql://k:s@h.c-9.eu-central-postgresql://k:s@h.c-9.eu-central-1.aws.neon.tech/db?sslmode=require')
+    assert (a.postgres_host, a.postgres_db) == ('h.c-9.eu-central-1.aws.neon.tech', 'db')
+
+
+def test_neon_pooler_dogrudan_adrese():
+    a = Ayarlar(database_url='postgresql://k:s@ep-a-pooler.c-9.eu-central-1.aws.neon.tech/neondb?sslmode=require')
+    assert a.postgres_host == 'ep-a.c-9.eu-central-1.aws.neon.tech'
