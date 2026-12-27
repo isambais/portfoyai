@@ -1,5 +1,6 @@
 // UC-30 · FR-077 / FR-078: "Ya şöyle yapsaydım?" — portföyün KOPYASI üzerinde deneme.
 // Sahte (mock) fiyat serileri; gerçekte backend geçmiş fiyatlarla hesaplayacak.
+import { t } from '@/i18n';
 import { metricsOf } from './backtest';
 
 export type AssetGroup = 'Hisse senetleri' | 'Altın ve gümüş' | 'Döviz' | 'Faiz ve fon';
@@ -16,19 +17,19 @@ type Asset = {
 
 export const UNIVERSE: Asset[] = [
   { key: 'THYAO', label: 'THY', group: 'Hisse senetleri', drift: 0.02, vol: 0.06, beta: 1.2, seed: 1 },
-  { key: 'GARAN', label: 'Garanti', group: 'Hisse senetleri', drift: 0.019, vol: 0.05, beta: 1.1, seed: 2 },
-  { key: 'ASELS', label: 'Aselsan', group: 'Hisse senetleri', drift: 0.022, vol: 0.06, beta: 0.9, seed: 3 },
-  { key: 'BIMAS', label: 'BİM', group: 'Hisse senetleri', drift: 0.018, vol: 0.035, beta: 0.7, seed: 4 },
-  { key: 'KCHOL', label: 'Koç Holding', group: 'Hisse senetleri', drift: 0.019, vol: 0.04, beta: 1.0, seed: 5 },
-  { key: 'AKBNK', label: 'Akbank', group: 'Hisse senetleri', drift: 0.018, vol: 0.05, beta: 1.1, seed: 6 },
-  { key: 'EREGL', label: 'Ereğli Demir', group: 'Hisse senetleri', drift: 0.015, vol: 0.05, beta: 1.0, seed: 7 },
-  { key: 'TUPRS', label: 'Tüpraş', group: 'Hisse senetleri', drift: 0.02, vol: 0.05, beta: 0.9, seed: 8 },
-  { key: 'Gram altın', label: 'Gram altın', group: 'Altın ve gümüş', drift: 0.022, vol: 0.04, beta: -0.3, seed: 9 },
-  { key: 'Gümüş', label: 'Gümüş', group: 'Altın ve gümüş', drift: 0.02, vol: 0.07, beta: 0.2, seed: 10 },
-  { key: 'USD', label: 'Dolar', group: 'Döviz', drift: 0.016, vol: 0.025, beta: -0.4, seed: 11 },
-  { key: 'EUR', label: 'Euro', group: 'Döviz', drift: 0.016, vol: 0.025, beta: -0.3, seed: 12 },
-  { key: 'Mevduat / Para piyasası', label: 'Mevduat', group: 'Faiz ve fon', drift: 0.015, vol: 0, beta: 0, seed: 13 },
-  { key: 'Devlet tahvili', label: 'Devlet tahvili', group: 'Faiz ve fon', drift: 0.014, vol: 0.015, beta: 0.1, seed: 14 },
+  { key: 'GARAN', label: t('Garanti'), group: 'Hisse senetleri', drift: 0.019, vol: 0.05, beta: 1.1, seed: 2 },
+  { key: 'ASELS', label: t('Aselsan'), group: 'Hisse senetleri', drift: 0.022, vol: 0.06, beta: 0.9, seed: 3 },
+  { key: 'BIMAS', label: t('BİM'), group: 'Hisse senetleri', drift: 0.018, vol: 0.035, beta: 0.7, seed: 4 },
+  { key: 'KCHOL', label: t('Koç Holding'), group: 'Hisse senetleri', drift: 0.019, vol: 0.04, beta: 1.0, seed: 5 },
+  { key: 'AKBNK', label: t('Akbank'), group: 'Hisse senetleri', drift: 0.018, vol: 0.05, beta: 1.1, seed: 6 },
+  { key: 'EREGL', label: t('Ereğli Demir'), group: 'Hisse senetleri', drift: 0.015, vol: 0.05, beta: 1.0, seed: 7 },
+  { key: 'TUPRS', label: t('Tüpraş'), group: 'Hisse senetleri', drift: 0.02, vol: 0.05, beta: 0.9, seed: 8 },
+  { key: t('Gram altın'), label: t('Gram altın'), group: 'Altın ve gümüş', drift: 0.022, vol: 0.04, beta: -0.3, seed: 9 },
+  { key: t('Gümüş'), label: t('Gümüş'), group: 'Altın ve gümüş', drift: 0.02, vol: 0.07, beta: 0.2, seed: 10 },
+  { key: 'USD', label: t('Dolar'), group: 'Döviz', drift: 0.016, vol: 0.025, beta: -0.4, seed: 11 },
+  { key: 'EUR', label: t('Euro'), group: 'Döviz', drift: 0.016, vol: 0.025, beta: -0.3, seed: 12 },
+  { key: t('Mevduat / Para piyasası'), label: t('Mevduat'), group: 'Faiz ve fon', drift: 0.015, vol: 0, beta: 0, seed: 13 },
+  { key: t('Devlet tahvili'), label: t('Devlet tahvili'), group: 'Faiz ve fon', drift: 0.014, vol: 0.015, beta: 0.1, seed: 14 },
 ];
 
 const byKey = Object.fromEntries(UNIVERSE.map((a) => [a.key, a]));
@@ -71,10 +72,10 @@ export function simulateMix(rows: Row[], years: number) {
 }
 
 // ── Hızlı fikirler: mevcut dağılımdan yeni bir dağılım üret ─────────────
-const STOCKS = new Set(UNIVERSE.filter((a) => a.group === 'Hisse senetleri').map((a) => a.key));
-const GOLD = 'Gram altın';
-const DEPOSIT = 'Mevduat / Para piyasası';
-const BOND = 'Devlet tahvili';
+const STOCKS = new Set(UNIVERSE.filter((a) => a.group === t('Hisse senetleri')).map((a) => a.key));
+const GOLD = t('Gram altın');
+const DEPOSIT = t('Mevduat / Para piyasası');
+const BOND = t('Devlet tahvili');
 
 const clone = (rows: Row[]) => rows.map((r) => ({ ...r }));
 const get = (rows: Row[], key: string) => {
@@ -100,7 +101,7 @@ export function fillRemainder(rows: Row[]): Row[] {
 
 export const IDEAS: { label: string; apply: (rows: Row[]) => Row[] }[] = [
   {
-    label: 'Daha çok altın',
+    label: t('Daha çok altın'),
     apply: (rows) => {
       const next = clone(rows);
       const gold = get(next, GOLD);
@@ -114,7 +115,7 @@ export const IDEAS: { label: string; apply: (rows: Row[]) => Row[] }[] = [
     },
   },
   {
-    label: 'Hisseleri azalt',
+    label: t('Hisseleri azalt'),
     apply: (rows) => {
       const next = clone(rows);
       let freed = 0;
@@ -133,7 +134,7 @@ export const IDEAS: { label: string; apply: (rows: Row[]) => Row[] }[] = [
     },
   },
   {
-    label: 'Hepsine eşit',
+    label: t('Hepsine eşit'),
     apply: (rows) => {
       const n = rows.length;
       const base = Math.floor(100 / n);

@@ -1,0 +1,63 @@
+{
+  "olcum": "batch 1, tek iş parçacığı, 1000 çağrı (Markowitz 100)",
+  "cpu": "x86_64",
+  "dogruluk": {
+    "SAC-TKAN": {
+      "eylem_max_fark": 5.185604095458984e-06,
+      "agirlik_max_fark": 1.601874828338623e-07
+    },
+    "PPO MLP + SSL": {
+      "eylem_max_fark": 1.3113021850585938e-06,
+      "agirlik_max_fark": 8.195638656616211e-08
+    }
+  },
+  "sure_ms": {
+    "SAC-TKAN · PyTorch": {
+      "p50": 1.022,
+      "p95": 1.168,
+      "p99": 1.229,
+      "ort": 1.05
+    },
+    "SAC-TKAN · ONNX": {
+      "p50": 0.713,
+      "p95": 0.782,
+      "p99": 0.832,
+      "ort": 0.717
+    },
+    "SAC-TKAN · ONNX + ağırlık": {
+      "p50": 0.781,
+      "p95": 0.85,
+      "p99": 0.878,
+      "ort": 0.781
+    },
+    "PPO MLP + SSL · PyTorch": {
+      "p50": 0.032,
+      "p95": 0.056,
+      "p99": 0.089,
+      "ort": 0.035
+    },
+    "PPO MLP + SSL · ONNX": {
+      "p50": 0.016,
+      "p95": 0.021,
+      "p99": 0.056,
+      "ort": 0.018
+    },
+    "PPO MLP + SSL · ONNX + ağırlık": {
+      "p50": 0.034,
+      "p95": 0.071,
+      "p99": 0.106,
+      "ort": 0.038
+    },
+    "Markowitz maks-Sharpe (66 varlık)": {
+      "p50": 106.532,
+      "p95": 110.239,
+      "p99": 112.932,
+      "ort": 106.499
+    }
+  },
+  "hedef3_cikarim": {
+    "model": "SAC-TKAN ONNX + ağırlık",
+    "p95": 0.85,
+    "gecti": true
+  }
+}

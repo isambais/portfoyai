@@ -1,338 +1,244 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useId, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { t as tx, YEREL } from '@/i18n';
+import { Ikon, KUTUSUZ } from '@/components/ikon';
+import { router } from 'expo-router';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator } from '@/components/yukleniyor';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { ScreenHeader } from '@/components/screen-header';
-import { EXPECTED_INFLATION, type Goal, type GoalIcon, mockGoals, TODAY_YM, type YM } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import { hedefApi } from '@/api/hedef';
+import { hataMetni } from '@/api/istemci';
+import { kimlikApi } from '@/api/kimlik';
+import { GoalSheet, addMonths } from '@/components/hedef-sheet';
+import { Kutlama, kutlanacak } from '@/components/kutlama';
+import { HedefCubuk } from '@/components/hedef-cubuk';
+import { H, SARI, useHedefZemini } from '@/components/hedef-renk';
+import { RenkliEkran, renkler } from '@/components/renkli-ekran';
+import { Notice } from '@/components/notice';
+import { type Goal, TODAY_YM } from '@/data/mock';
+import { karanlik, radius, spacing } from '@/theme';
 import { formatTL0 } from '@/utils/format';
-import { goalStats, monthsBetween, ymText } from '@/utils/goals';
+import { goalStats } from '@/utils/goals';
 
-const ICONS: { key: GoalIcon; label: string; color: string }[] = [
-  { key: 'home', label: 'Ev', color: colors.chart[0] },
-  { key: 'car', label: 'Araba', color: colors.chart[1] },
-  { key: 'school', label: 'Eğitim', color: colors.chart[2] },
-  { key: 'airplane', label: 'Tatil', color: '#0EA5E9' },
-  { key: 'shield-checkmark', label: 'Acil durum', color: colors.chart[3] },
-  { key: 'star', label: 'Diğer', color: '#DB2777' },
-];
-const iconColor = (k: GoalIcon) => ICONS.find((i) => i.key === k)?.color ?? colors.accent.default;
-const digits = (t: string) => t.replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
-const grouped = (n: number) => (n ? new Intl.NumberFormat('tr-TR').format(n) : '');
-const addMonths = (d: YM, k: number): YM => {
-  const t = d.y * 12 + (d.m - 1) + k;
-  return { y: Math.floor(t / 12), m: (t % 12) + 1 };
-};
+// Sayfa kabuğu: turuncu; ışıklar turuncu + sarı
+const R = renkler('#FB923C', '#EA580C', '#2A1204', '#FED7AA');
 
 // UC-08 · FR-019 / FR-020 / FR-021
 export default function GoalsScreen() {
-  const [goals, setGoals] = useState<Goal[]>(mockGoals);
+  useHedefZemini();
+  const [goals, setGoals] = useState<Goal[] | null>(null); // null: yükleniyor
+  const [hata, setHata] = useState<string | null>(null);
   const [editing, setEditing] = useState<Goal | null>(null);
-  const [hero, setHero] = useState({ w: 0, h: 0 });
-  const gid = 'gl' + useId().replace(/:/g, '');
+  const [kutla, setKutla] = useState<Goal | null>(null);
+  const [ad, setAd] = useState<string | null>(null);
+  const [tamamGoster, setTamamGoster] = useState(false);
+  const [aylik, setAylik] = useState<number[]>([]); // son 8 ay eklenen para
 
-  const sync = (next: Goal[]) => {
-    mockGoals.splice(0, mockGoals.length, ...next);
-    setGoals(next);
+  const guncelle = (yeni: Goal[]) => {
+    setGoals(yeni);
+    setKutla(kutlanacak(yeni));
   };
+  const yukle = useCallback(() => {
+    setHata(null);
+    hedefApi.listele().then(guncelle, (e) => setHata(hataMetni(e)));
+    hedefApi.aylik().then((a) => setAylik(a.map((x) => x.tutar)), () => setAylik([]));
+    kimlikApi.ben().then((b) => setAd(b.ad_soyad.split(' ')[0]), () => setAd(null));
+  }, []);
+  useFocusEffect(yukle);
+
+  if (!goals) {
+    return (
+      <View style={[styles.screen, { justifyContent: 'center', padding: spacing.lg }]}>
+        {hata ? (
+          <View style={{ gap: spacing.md }}>
+            <Notice variant="danger" message={hata} />
+            <Pressable style={styles.siyahBtn} onPress={yukle}>
+              <Text style={styles.siyahBtnText}>{tx('Tekrar dene')}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <ActivityIndicator color={H.turuncu} />
+        )}
+      </View>
+    );
+  }
+
   const stats = goals.map(goalStats);
-  const totalSaved = goals.reduce((s, g) => s + g.saved, 0);
-  const totalTarget = goals.reduce((s, g) => s + g.target, 0);
-  const onTrack = stats.filter((s) => s.onTrack).length;
-  const monthlyAll = stats.reduce((s, x) => s + x.monthly, 0);
+  const aktifler = goals.map((g, i) => ({ g, s: stats[i] })).filter((x) => !x.s.done);
+  const bitenler = goals.map((g, i) => ({ g, s: stats[i] })).filter((x) => x.s.done);
+  const toplam = goals.reduce((t, g) => t + g.saved, 0);
+  const buAy = aylik[aylik.length - 1] ?? 0; // bu ay hedeflere eklenen para
+
+  // Sıradaki otomatik ödeme (en yakın tarih)
+  const otomatikler = aktifler.filter(({ g }) => g.auto && !g.portfolio);
+  const ilkTarih = otomatikler.map(({ g }) => g.auto!.next).sort()[0];
+  const siradaki = otomatikler.filter(({ g }) => g.auto!.next === ilkTarih);
+  // Planın en çok gerisinde kalan hedef
+  const geride = aktifler
+    .filter(({ g, s }) => !g.portfolio && !s.onTrack)
+    .map(({ g, s }) => ({ g, eksik: Math.round(g.target * s.expected - g.saved) }))
+    .filter((x) => x.eksik > 0)
+    .sort((a, b) => b.eksik - a.eksik)[0];
 
   const openNew = () =>
     setEditing({ id: '', name: '', icon: 'star', target: 100000, saved: 0, due: addMonths(TODAY_YM, 24), created: TODAY_YM });
+  const ac = (g: Goal) => router.push({ pathname: '/hedef/[id]', params: { id: g.id } });
+  const liste = tamamGoster ? bitenler : aktifler;
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Hedeflerim" />
+    <>
+      <RenkliEkran r={R} isiklar={[H.turuncu, SARI]} baslik={tx('Hedeflerim')} alt={ad ? tx('Merhaba {a}', { a: ad }) : undefined}>
+          <Text style={styles.baslik}>
+            {tx('Hedeflerine bugün')} <Text style={{ color: H.turuncu }}>bir</Text> <Text style={{ color: SARI }}>{tx('adım')}</Text> {tx('daha yaklaş')}
+          </Text>
 
-          {/* ── ÖZET ──────────────────────────────── */}
-          <View style={styles.hero} onLayout={(e) => setHero({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-            <Svg width={hero.w} height={hero.h} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor="#0F172A" />
-                  <Stop offset="1" stopColor="#312E81" />
-                </LinearGradient>
-              </Defs>
-              <Rect width={hero.w} height={hero.h} rx={24} fill={`url(#${gid})`} />
-            </Svg>
-            <Text style={styles.heroOver}>{goals.length} HEDEF · TOPLAM BİRİKİM</Text>
-            <Text style={styles.heroBig}>{formatTL0(totalSaved)}</Text>
-            <Text style={styles.heroSub}>{formatTL0(totalTarget)} hedefin %{Math.round((totalSaved / Math.max(1, totalTarget)) * 100)} kadarı</Text>
-            <View style={styles.heroTrack}>
-              <View style={[styles.heroBar, { width: `${Math.min(100, (totalSaved / Math.max(1, totalTarget)) * 100)}%` }]} />
+          {/* ── Toplam birikim ── */}
+          <View style={[styles.kart, { alignItems: 'center', paddingVertical: spacing.lg }]}>
+            <View style={styles.hap}>
+              <Text style={styles.hapText}>{tx('TOPLAM BİRİKİM')}</Text>
             </View>
-            <View style={styles.heroStats}>
-              <View style={styles.heroStat}>
-                <Text style={[styles.heroN, { color: '#6EE7B7' }]}>{onTrack}</Text>
-                <Text style={styles.heroLabel}>yolunda</Text>
+            <Text style={styles.toplamTutar}>{formatTL0(toplam)}</Text>
+            {buAy > 0 && (
+              <View style={[styles.buAy, { backgroundColor: 'rgba(250,204,21,0.12)' }]}>
+                <Text style={[styles.buAyText, { color: SARI }]}>Bu ay +{formatTL0(buAy)}</Text>
               </View>
-              <View style={styles.heroDiv} />
-              <View style={styles.heroStat}>
-                <Text style={[styles.heroN, { color: '#FCA5A5' }]}>{goals.length - onTrack}</Text>
-                <Text style={styles.heroLabel}>geride</Text>
+            )}
+            {goals.length > 0 && (
+              <View style={{ alignSelf: 'stretch', gap: 6, marginTop: spacing.xs }}>
+                <HedefCubuk oran={goals.reduce((t, g) => t + Math.min(g.saved, g.target), 0) / Math.max(1, goals.reduce((t, g) => t + g.target, 0))} yukseklik={8} />
+                <Text style={[styles.etiket, { textAlign: 'center' }]}>Tüm hedeflerinin %{Math.round((goals.reduce((t, g) => t + Math.min(g.saved, g.target), 0) / Math.max(1, goals.reduce((t, g) => t + g.target, 0))) * 100)}'i birikti</Text>
               </View>
-              <View style={styles.heroDiv} />
-              <View style={[styles.heroStat, { flex: 1.6 }]}>
-                <Text style={styles.heroN}>{formatTL0(monthlyAll)}</Text>
-                <Text style={styles.heroLabel}>ayda biriktirmen gereken</Text>
-              </View>
-            </View>
+            )}
           </View>
 
-          {/* ── HEDEFLER ──────────────────────────── */}
-          {goals.map((g, i) => {
-            const s = stats[i];
-            const c = iconColor(g.icon);
-            return (
-              <Pressable key={g.id} style={styles.card} onPress={() => setEditing(g)}>
-                <View style={styles.row}>
-                  <View style={[styles.goalIcon, { backgroundColor: c + '1F' }]}>
-                    <Ionicons name={g.icon} size={22} color={c} />
+          {/* ── Sıradaki ödeme ── */}
+          {siradaki.length > 0 && (
+            <View style={styles.kart}>
+              <View style={styles.satirArasi}>
+                <Text style={styles.etiket}>{tx('Sıradaki otomatik ödeme')}</Text>
+                <Text style={styles.etiket}>{new Date(ilkTarih).toLocaleDateString(YEREL, { day: 'numeric', month: 'long' })}</Text>
+              </View>
+              {siradaki.map(({ g }) => (
+                <View key={g.id} style={styles.satirArasi}>
+                  <Text style={styles.ad} numberOfLines={1}>
+                    {g.name}
+                  </Text>
+                  <Text style={styles.tutar}>{formatTL0(g.auto!.amount)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* ── Geride kalan hedef ── */}
+          {geride && (
+            <View style={[styles.kart, { backgroundColor: H.turuncuAcik, borderColor: 'transparent' }]}>
+              <Text style={styles.ad}>{tx('{a} hedefi planın {b} gerisinde.', { a: geride.g.name, b: formatTL0(geride.eksik) })}</Text>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Pressable style={[styles.siyahBtn, { flex: 1, height: 42 }]} onPress={() => router.push({ pathname: '/hedef/ekle', params: { id: geride.g.id } })}>
+                  <Text style={styles.siyahBtnText}>{tx('Para ekle')}</Text>
+                </Pressable>
+                <Pressable style={[styles.beyazBtn, { flex: 1 }]} onPress={() => setEditing(geride.g)}>
+                  <Text style={styles.beyazBtnText}>{tx('Planı güncelle')}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          {/* ── Hedefler ── */}
+          <View style={styles.kart}>
+            <View style={styles.satirArasi}>
+              <Text style={styles.kartBaslik}>{tamamGoster ? tx('Tamamlanan hedeflerin') : tx('Aktif hedeflerin')}</Text>
+              {bitenler.length > 0 && (
+                <Pressable onPress={() => setTamamGoster(!tamamGoster)} hitSlop={8}>
+                  <Text style={[styles.etiket, { color: H.turuncu, fontWeight: '700' }]}>{tamamGoster ? tx('Aktifler') : tx('Tamamlanan ({a})', { a: bitenler.length })}</Text>
+                </Pressable>
+              )}
+            </View>
+            {liste.length === 0 && <Text style={[styles.etiket, { paddingVertical: spacing.md }]}>{tamamGoster ? tx('Tamamlanan hedef yok.') : tx('Henüz hedef yok. + ile ekle.')}</Text>}
+            {liste.map(({ g, s }, i) => (
+              <Pressable key={g.id} style={({ pressed }) => [styles.hedef, i > 0 && styles.ayrac, pressed && { opacity: 0.6 }]} onPress={() => ac(g)}>
+                <View style={styles.hedefUst}>
+                  <View style={[styles.simge, KUTUSUZ, { backgroundColor: i % 2 ? 'rgba(250,204,21,0.12)' : H.turuncuAcik }]}>
+                    <Ikon name={g.icon} size={20} color={i % 2 ? SARI : H.turuncu} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.goalName}>{g.name}</Text>
-                    <Text style={styles.small}>
-                      {ymText(g.due)} · {s.left} ay kaldı
+                    <Text style={styles.ad} numberOfLines={1}>
+                      {g.name}
+                    </Text>
+                    <Text style={[styles.etiket, !s.done && !s.onTrack && { color: H.kirmizi }]}>
+                      {s.done ? tx('Tamamlandı') : g.portfolio ? tx('Portföy: {a}', { a: g.portfolio.name }) : !s.onTrack ? tx('Planın gerisinde') : tx('{a} ay kaldı', { a: s.left })}
                     </Text>
                   </View>
-                  <View style={[styles.status, { backgroundColor: s.done ? colors.positive.background : s.onTrack ? colors.positive.background : colors.negative.background }]}>
-                    <Ionicons
-                      name={s.done ? 'trophy' : s.onTrack ? 'checkmark-circle' : 'alert-circle'}
-                      size={12}
-                      color={s.onTrack || s.done ? colors.positive.text : colors.negative.text}
-                    />
-                    <Text style={[styles.statusText, { color: s.onTrack || s.done ? colors.positive.text : colors.negative.text }]}>
-                      {s.done ? 'Tamamlandı' : s.onTrack ? 'Yolunda' : 'Geride'}
-                    </Text>
-                  </View>
+                  <Ikon name="chevron-forward" size={18} color={H.ikinci} />
                 </View>
-
-                <View style={styles.rowBetween}>
-                  <Text style={styles.amount}>
-                    {formatTL0(g.saved)} <Text style={styles.amountOf}>/ {formatTL0(g.target)}</Text>
+                <View style={styles.satirArasi}>
+                  <Text style={styles.tutar}>
+                    {formatTL0(g.saved)} <Text style={styles.hedefTutar}>/ {formatTL0(g.target)}</Text>
                   </Text>
-                  <Text style={[styles.pct, { color: c }]}>%{Math.round(s.progress * 100)}</Text>
-                </View>
-                {/* İlerleme + "bu zamana kadar olması gereken" çizgisi */}
-                <View style={styles.track}>
-                  <View style={[styles.fill, { width: `${s.progress * 100}%`, backgroundColor: c }]} />
-                  {!s.done && <View style={[styles.marker, { left: `${s.expected * 100}%` }]} />}
-                </View>
-
-                {!s.done && (
-                  <View style={styles.facts}>
-                    <View style={styles.fact}>
-                      <Ionicons name="calendar-outline" size={14} color={colors.text.secondary} />
-                      <Text style={styles.factText}>
-                        Ayda <Text style={styles.factStrong}>{formatTL0(s.monthly)}</Text> biriktirmelisin
-                      </Text>
-                    </View>
-                    <View style={styles.fact}>
-                      <Ionicons name="trending-up-outline" size={14} color={colors.text.secondary} />
-                      <Text style={styles.factText}>
-                        Enflasyonla {ymText(g.due)} tarihinde <Text style={styles.factStrong}>{formatTL0(s.futureCost)}</Text> eder
-                      </Text>
-                    </View>
+                  <View style={styles.yuzde}>
+                    <Text style={[styles.yuzdeText, s.done && { color: SARI }]}>%{Math.round(s.progress * 100)}</Text>
                   </View>
-                )}
+                </View>
+                <HedefCubuk oran={s.progress} />
               </Pressable>
-            );
-          })}
+            ))}
+          </View>
+      </RenkliEkran>
 
-          <Pressable style={styles.addBtn} onPress={openNew}>
-            <Ionicons name="add" size={18} color={colors.accent.default} />
-            <Text style={styles.link}>Yeni hedef ekle</Text>
-          </Pressable>
+      {/* ── Yeni hedef: sağ altta parlayan turuncu yuvarlak buton ── */}
+      <Pressable style={styles.fab} onPress={openNew} accessibilityLabel={tx('Yeni hedef')}>
+        <Ikon name="add" size={28} color={H.siyahUstu} />
+      </Pressable>
 
-          <Text style={styles.small}>
-            Gri çizgi: bu zamana kadar ulaşman gereken seviye. Çubuk çizginin gerisindeyse hedef "geride" sayılır. Gelecek maliyet, yıllık %
-            {Math.round(EXPECTED_INFLATION * 100)} beklenen enflasyonla tahmin edilir.
-          </Text>
-        </ScrollView>
-      </SafeAreaView>
-
+      <Kutlama hedef={kutla} onKapat={() => setKutla(null)} />
       <GoalSheet
         key={editing ? editing.id || 'new' : 'none'}
         goal={editing}
         onClose={() => setEditing(null)}
-        onSave={(g) => {
-          sync(g.id ? goals.map((x) => (x.id === g.id ? g : x)) : [...goals, { ...g, id: String(Date.now()) }]);
+        onSave={async (g) => {
+          guncelle(await (g.id ? hedefApi.degistir(g) : hedefApi.olustur(g)));
           setEditing(null);
         }}
-        onDelete={(id) => {
-          sync(goals.filter((x) => x.id !== id));
+        onDelete={async (id) => {
+          guncelle(await hedefApi.sil(id));
           setEditing(null);
         }}
       />
-    </View>
-  );
-}
-
-// ── Hedef oluştur / düzenle (FR-019) ───────────────────────────────────
-function GoalSheet({ goal, onClose, onSave, onDelete }: { goal: Goal | null; onClose: () => void; onSave: (g: Goal) => void; onDelete: (id: string) => void }) {
-  const [d, setD] = useState<Goal | null>(goal); // taslak
-  if (!goal || !d) return null;
-  const set = (p: Partial<Goal>) => setD({ ...d, ...p });
-  const s = goalStats({ ...d, created: goal.id ? goal.created : TODAY_YM });
-  const valid = d.name.trim().length > 0 && d.target > 0 && monthsBetween(TODAY_YM, d.due) >= 1;
-
-  return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <ScrollView contentContainerStyle={{ gap: spacing.sm }} keyboardShouldPersistTaps="handled">
-          <Text style={styles.cardHeading}>{goal.id ? 'Hedefi düzenle' : 'Yeni hedef'}</Text>
-
-          <Text style={styles.label}>NE İÇİN?</Text>
-          <View style={styles.iconRow}>
-            {ICONS.map((i) => (
-              <Pressable key={i.key} style={[styles.iconChip, d.icon === i.key && { backgroundColor: i.color, borderColor: i.color }]} onPress={() => set({ icon: i.key })}>
-                <Ionicons name={i.key} size={18} color={d.icon === i.key ? '#FFFFFF' : i.color} />
-                <Text style={[styles.iconLabel, d.icon === i.key && { color: '#FFFFFF' }]}>{i.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <TextInput style={styles.input} value={d.name} onChangeText={(t) => set({ name: t })} placeholder="Hedefin adı (ör. Ev peşinatı)" placeholderTextColor={colors.text.secondary} maxLength={28} />
-
-          <View style={styles.twoCol}>
-            <Money label="HEDEF TUTAR" value={d.target} onChange={(v) => set({ target: v })} />
-            <Money label="ŞU AN BİRİKEN" value={d.saved} onChange={(v) => set({ saved: v })} />
-          </View>
-
-          <Text style={styles.label}>NE ZAMANA KADAR?</Text>
-          <View style={styles.dateRow}>
-            <Pressable style={styles.stepBtn} onPress={() => monthsBetween(TODAY_YM, addMonths(d.due, -1)) >= 1 && set({ due: addMonths(d.due, -1) })}>
-              <Ionicons name="remove" size={18} color={colors.text.primary} />
-            </Pressable>
-            <View style={{ alignItems: 'center', flex: 1 }}>
-              <Text style={styles.dateText}>{ymText(d.due)}</Text>
-              <Text style={styles.small}>{monthsBetween(TODAY_YM, d.due)} ay sonra</Text>
-            </View>
-            <Pressable style={styles.stepBtn} onPress={() => set({ due: addMonths(d.due, 1) })}>
-              <Ionicons name="add" size={18} color={colors.text.primary} />
-            </Pressable>
-          </View>
-
-          {/* Canlı hesap (FR-020) */}
-          {valid && (
-            <View style={styles.calc}>
-              <View style={styles.calcRow}>
-                <Text style={styles.body}>Ayda biriktirmen gereken</Text>
-                <Text style={styles.calcVal}>{formatTL0(s.monthly)}</Text>
-              </View>
-              <View style={styles.calcRow}>
-                <Text style={styles.body}>{ymText(d.due)} tarihindeki fiyatı</Text>
-                <Text style={styles.calcVal}>{formatTL0(s.futureCost)}</Text>
-              </View>
-              <Text style={styles.small}>Fiyatlar her yıl yaklaşık %{Math.round(EXPECTED_INFLATION * 100)} artarsa. Aylık tutarı da her yıl bu oranda artırmayı unutma.</Text>
-            </View>
-          )}
-
-          <Pressable style={[styles.saveBtn, !valid && { opacity: 0.4 }]} disabled={!valid} onPress={() => onSave(d)}>
-            <Text style={styles.saveText}>{goal.id ? 'KAYDET' : 'HEDEFİ EKLE'}</Text>
-          </Pressable>
-          {!!goal.id && (
-            <Pressable style={styles.delBtn} onPress={() => onDelete(goal.id)}>
-              <Ionicons name="trash-outline" size={16} color={colors.negative.text} />
-              <Text style={styles.delText}>Hedefi sil</Text>
-            </Pressable>
-          )}
-        </ScrollView>
-      </View>
-    </Modal>
-  );
-}
-
-function Money({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  return (
-    <View style={{ flex: 1, gap: 4 }}>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.moneyBox}>
-        <Text style={styles.prefix}>₺</Text>
-        <TextInput
-          style={styles.moneyInput}
-          value={grouped(value)}
-          onChangeText={(t) => onChange(Number(digits(t)) || 0)}
-          keyboardType="number-pad"
-          placeholder="0"
-          placeholderTextColor={colors.text.secondary}
-        />
-      </View>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  label: { fontSize: 11, fontWeight: '700', letterSpacing: 1, color: colors.text.secondary },
-
-  hero: { borderRadius: 24, padding: spacing.lg, gap: spacing.sm, overflow: 'hidden', backgroundColor: '#1E1B4B' },
-  heroOver: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
-  heroBig: { fontSize: 40, fontWeight: '300', color: '#FFFFFF', letterSpacing: -1 },
-  heroSub: { fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: -4 },
-  heroTrack: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
-  heroBar: { height: 8, borderRadius: 4, backgroundColor: '#818CF8' },
-  heroStats: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, paddingVertical: spacing.sm, marginTop: spacing.xs },
-  heroStat: { flex: 1, alignItems: 'center', gap: 2 },
-  heroDiv: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.12)' },
-  heroN: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
-  heroLabel: { fontSize: 11, color: 'rgba(255,255,255,0.6)', textAlign: 'center' },
-
-  card: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  goalIcon: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  goalName: { ...typography.bodyMedium, fontSize: 16, color: colors.text.primary },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 4 },
-  statusText: { fontSize: 11, fontWeight: '700' },
-  amount: { fontSize: 20, fontWeight: '700', color: colors.text.primary },
-  amountOf: { fontSize: 13, fontWeight: '500', color: colors.text.secondary },
-  pct: { fontSize: 16, fontWeight: '800' },
-  track: { height: 10, borderRadius: 5, backgroundColor: 'rgba(30,41,59,0.07)' },
-  fill: { height: 10, borderRadius: 5 },
-  marker: { position: 'absolute', top: -4, width: 3, height: 18, marginLeft: -1.5, borderRadius: 2, backgroundColor: '#475569' },
-  facts: { gap: 4, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  factText: { fontSize: 13, color: colors.text.secondary, flex: 1 },
-  factStrong: { fontWeight: '700', color: colors.text.primary },
-  addBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.accent.default, borderRadius: radius.lg, paddingVertical: spacing.md },
-  link: { ...typography.bodyMedium, color: colors.accent.default },
-
-  backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.4)' },
-  sheet: { maxHeight: '90%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg, paddingBottom: spacing.xl * 1.5 },
-  handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(30,41,59,0.15)', marginBottom: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  iconRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  iconChip: { width: '31%', flexGrow: 1, alignItems: 'center', gap: 3, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.md, paddingVertical: 9 },
-  iconLabel: { fontSize: 11, fontWeight: '600', color: colors.text.primary },
-  input: { borderWidth: 1.5, borderColor: colors.edge, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 16, color: colors.text.primary, outlineWidth: 0 },
-  twoCol: { flexDirection: 'row', gap: spacing.sm },
-  moneyBox: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1.5, borderColor: colors.edge, borderRadius: radius.md, paddingHorizontal: spacing.sm },
-  prefix: { fontSize: 16, color: colors.text.secondary },
-  moneyInput: { flex: 1, width: 40, fontSize: 18, fontWeight: '600', color: colors.text.primary, paddingVertical: 10, outlineWidth: 0 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(30,41,59,0.06)', alignItems: 'center', justifyContent: 'center' },
-  dateText: { fontSize: 22, fontWeight: '700', color: colors.text.primary },
-  calc: { backgroundColor: colors.accent.light, borderRadius: radius.md, padding: spacing.md, gap: 6 },
-  calcRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  calcVal: { fontSize: 16, fontWeight: '800', color: colors.accent.default },
-  saveBtn: { alignItems: 'center', backgroundColor: colors.primary.pressed, borderRadius: radius.full, paddingVertical: 15, marginTop: spacing.xs },
-  saveText: { color: colors.text.inverse, fontWeight: '700', letterSpacing: 1 },
-  delBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, padding: spacing.sm },
-  delText: { fontWeight: '700', color: colors.negative.text },
-
-  body: { ...typography.body, color: colors.text.primary },
-  small: { fontSize: 11, color: colors.text.secondary },
+  screen: { flex: 1, backgroundColor: H.zemin },
+  ust: { flexDirection: 'row' },
+  geri: { width: 44, height: 44, borderRadius: 22, backgroundColor: H.kart, alignItems: 'center', justifyContent: 'center' },
+  selam: { fontSize: 15, color: H.ikinci },
+  baslik: { fontSize: 26, lineHeight: 33, fontWeight: '700', color: H.yazi, letterSpacing: -0.5 },
+  hap: { backgroundColor: H.turuncuAcik, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  hapText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: R.VURGU_ACIK },
+  toplam: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: H.kart, borderRadius: 16, padding: spacing.md, borderWidth: 1, borderColor: H.kenar },
+  toplamCizgi: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: H.turuncu },
+  toplamTutar: { fontSize: 38, fontWeight: '800', color: H.yazi, letterSpacing: -0.5 },
+  buAy: { backgroundColor: H.turuncuAcik, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 5 },
+  buAyText: { fontSize: 12, fontWeight: '600', color: H.turuncu },
+  kart: { backgroundColor: H.kart, borderRadius: 22, padding: spacing.md, gap: spacing.sm, borderWidth: 1, borderColor: H.kenar },
+  kartBaslik: { fontSize: 16, fontWeight: '500', color: H.yazi },
+  satirArasi: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  etiket: { fontSize: 13, color: H.ikinci },
+  ad: { flex: 1, fontSize: 15, fontWeight: '500', color: H.yazi },
+  tutar: { fontSize: 14, fontWeight: '500', color: H.yazi },
+  hedefTutar: { fontSize: 13, fontWeight: '400', color: H.ikinci },
+  hedef: { gap: 8, paddingVertical: spacing.sm + 2 },
+  ayrac: { borderTopWidth: 1, borderTopColor: H.cizgi },
+  hedefUst: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  simge: { width: 42, height: 42, borderRadius: 21, backgroundColor: H.simgeZemin, alignItems: 'center', justifyContent: 'center' },
+  yuzde: { borderRadius: radius.full, borderWidth: 1, borderColor: H.kenar, paddingHorizontal: 8, paddingVertical: 2 },
+  yuzdeText: { fontSize: 12, color: H.ikinci },
+  cubuk: { height: 6, borderRadius: 4, backgroundColor: H.iz, overflow: 'hidden' },
+  dolu: { height: 6, borderRadius: 3, backgroundColor: H.turuncu },
+  fab: { position: 'absolute', right: spacing.lg, bottom: spacing.xl, width: 58, height: 58, borderRadius: 29, backgroundColor: H.siyah, alignItems: 'center', justifyContent: 'center', shadowColor: H.siyah, shadowOpacity: karanlik ? 0.6 : 0.25, shadowRadius: 18, shadowOffset: { width: 0, height: 4 } },
+  siyahBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: H.siyah, borderRadius: radius.full, height: 52 },
+  siyahBtnText: { color: H.siyahUstu, fontWeight: '800', fontSize: 15 },
+  beyazBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: H.kenar, borderRadius: radius.full, height: 42 },
+  beyazBtnText: { color: H.yazi, fontWeight: '600', fontSize: 14 },
 });

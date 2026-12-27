@@ -1,3 +1,4 @@
+import { t, YEREL } from '@/i18n';
 import { mockAgents, mockModelInfo, mockModelStats, mockPortfolio, mockRecommendation } from '@/data/mock';
 
 // UC-26 / FR-064–067: AI asistanın SAHTE cevap motoru.
@@ -21,12 +22,12 @@ export type Reply = {
   refused?: boolean; //        yatırım tavsiyesi / konu dışı → nazikçe reddedildi (FR-067)
 };
 
-const SRC = `Bugünün önerisi (${mockRecommendation.date}) · model ${mockRecommendation.modelVersion}`;
+const SRC = t('Bugünün önerisi ({a}) · model {b}', { a: mockRecommendation.date, b: mockRecommendation.modelVersion });
 
 // Türkçe büyük/küçük harf ve şapkalardan bağımsız eşleştirme
 const norm = (s: string) =>
   s
-    .toLocaleLowerCase('tr-TR')
+    .toLocaleLowerCase(YEREL)
     .replace(/[âà]/g, 'a')
     .replace(/[^a-zçğıöşü0-9 ]/g, ' ');
 
@@ -35,41 +36,41 @@ type Rule = { keys: string[]; reply: () => Reply };
 const RULES: Rule[] = [
   // ── Güvenlik kuralları önce: kişisel al-sat tavsiyesi ve garanti yok ──
   {
-    keys: ['hangi hisse', 'ne alayım', 'ne almalı', 'zengin', 'garanti', 'kesin kazan', 'kaldıraç'],
+    keys: [t('hangi hisse'), t('ne alayım'), t('ne almalı'), 'zengin', 'garanti', t('kesin kazan'), t('kaldıraç')],
     reply: () => ({
       refused: true,
       text:
-        'Bu soruya "şunu al" diye cevap veremem. PortföyAI bir simülatör; kimseye kişisel yatırım tavsiyesi vermez ve kazanç garantisi yoktur.\n\nAma modelin bugün ne düşündüğünü ve nedenini anlatabilirim.',
-      followUps: ['Bugün ne öneriyorsun?', 'Bu öneri riskli mi?'],
+        t('Bu soruya "şunu al" diye cevap veremem. PortföyAI bir simülatör; kimseye kişisel yatırım tavsiyesi vermez ve kazanç garantisi yoktur.\n\nAma modelin bugün ne düşündüğünü ve nedenini anlatabilirim.'),
+      followUps: [t('Bugün ne öneriyorsun?'), t('Bu öneri riskli mi?')],
     }),
   },
   {
-    keys: ['neden altın', 'altın'],
+    keys: [t('neden altın'), t('altın')],
     reply: () => ({
       text:
-        'Model bugün gram altını %15 ile %20 arasında artırmayı öneriyor. Dört uzmanın üçü aynı yöne bakıyor:\n\n• Altın 3 aydır yükselişte.\n• Enflasyon beklentisi arttı; böyle dönemlerde altın değerini korur.\n• Son haberler altın lehine.\n\nRisk uzmanı ise hisseleri biraz azaltmayı istedi; THYAO ve USD payı bu yüzden düştü.',
+        t('Model bugün gram altını %15 ile %20 arasında artırmayı öneriyor. Dört uzmanın üçü aynı yöne bakıyor:\n\n• Altın 3 aydır yükselişte.\n• Enflasyon beklentisi arttı; böyle dönemlerde altın değerini korur.\n• Son haberler altın lehine.\n\nRisk uzmanı ise hisseleri biraz azaltmayı istedi; THYAO ve USD payı bu yüzden düştü.'),
       blocks: [{ kind: 'agents' }],
       source: SRC,
-      action: { label: 'Önerinin tamamı', href: 'oneri' },
-      followUps: ['Bu öneri riskli mi?', 'Enflasyon nedir?', 'Masrafı ne kadar?'],
+      action: { label: t('Önerinin tamamı'), href: 'oneri' },
+      followUps: [t('Bu öneri riskli mi?'), 'Enflasyon nedir?', t('Masrafı ne kadar?')],
     }),
   },
   {
-    keys: ['bugün', 'öneri ne', 'ne öneriyorsun', 'değişiyor'],
+    keys: [t('bugün'), t('öneri ne'), t('ne öneriyorsun'), t('değişiyor')],
     reply: () => ({
-      text: 'Bugün üç yatırımın payı değişiyor, diğerleri aynı kalıyor:',
+      text: t('Bugün üç yatırımın payı değişiyor, diğerleri aynı kalıyor:'),
       blocks: [{ kind: 'changes' }],
       source: SRC,
-      action: { label: 'Önerinin tamamı', href: 'oneri' },
-      followUps: ['Neden altın?', 'Uygulamazsam ne olur?'],
+      action: { label: t('Önerinin tamamı'), href: 'oneri' },
+      followUps: [t('Neden altın?'), 'Uygulamazsam ne olur?'],
     }),
   },
   {
     keys: ['risk', 'tehlike', 'kaybeder'],
     reply: () => ({
       text:
-        'Bu öneri portföyünün riskini biraz düşürüyor. Altın genelde hisselerle aynı anda düşmediği için dengeyi artırır.\n\nYine de geçmişte kötü aylarda bu tür bir portföy bir ayda %6 civarında değer kaybetti. Bu tekrar olabilir.',
-      blocks: [{ kind: 'risk', level: 2, label: 'Orta', note: 'Senin risk profiline uygun' }],
+        t('Bu öneri portföyünün riskini biraz düşürüyor. Altın genelde hisselerle aynı anda düşmediği için dengeyi artırır.\n\nYine de geçmişte kötü aylarda bu tür bir portföy bir ayda %6 civarında değer kaybetti. Bu tekrar olabilir.'),
+      blocks: [{ kind: 'risk', level: 2, label: t('Orta'), note: t('Senin risk profiline uygun') }],
       source: SRC,
       followUps: ['Uygulamazsam ne olur?', 'Kriz olursa ne olur?'],
     }),
@@ -78,85 +79,85 @@ const RULES: Rule[] = [
     keys: ['uygulamaz', 'yapmazsam', 'reddet'],
     reply: () => ({
       text:
-        'Hiçbir şey zorunlu değil, portföyün olduğu gibi kalır. Modelin tahminine göre 1 ay sonra fark küçük olur:',
+        t('Hiçbir şey zorunlu değil, portföyün olduğu gibi kalır. Modelin tahminine göre 1 ay sonra fark küçük olur:'),
       blocks: [
         {
           kind: 'compare',
-          unit: '% (tahmini aylık getiri)',
+          unit: t('% (tahmini aylık getiri)'),
           rows: [
-            { label: 'Öneriyi uygularsan', value: 1.6, color: '#4F46E5' },
-            { label: 'Olduğu gibi bırakırsan', value: 1.2, color: '#94A3B8' },
+            { label: t('Öneriyi uygularsan'), value: 1.6, color: '#4F46E5' },
+            { label: t('Olduğu gibi bırakırsan'), value: 1.2, color: '#94A3B8' },
           ],
         },
       ],
       source: SRC + ' · tahmindir, garanti değildir',
-      followUps: ['Masrafı ne kadar?', 'AI ne kadar başarılı?'],
+      followUps: [t('Masrafı ne kadar?'), t('AI ne kadar başarılı?')],
     }),
   },
   {
-    keys: ['masraf', 'komisyon', 'ücret', 'vergi'],
+    keys: ['masraf', 'komisyon', t('ücret'), 'vergi'],
     reply: () => {
       const rows = [
-        { label: 'Alış-satış farkı', value: 31 },
-        { label: 'Aracı kurum komisyonu', value: 19 },
+        { label: t('Alış-satış farkı'), value: 31 },
+        { label: t('Aracı kurum komisyonu'), value: 19 },
         { label: 'BSMV (vergi)', value: 1 },
       ];
       return {
-        text: `Öneriyi uygulamak için yaklaşık ${Math.round(mockPortfolio.totalValue * 0.1).toLocaleString('tr-TR')} TL alım-satım yapılır. Tahmini masraf:`,
+        text: t('Öneriyi uygulamak için yaklaşık {a} TL alım-satım yapılır. Tahmini masraf:', { a: Math.round(mockPortfolio.totalValue * 0.1).toLocaleString(YEREL) }),
         blocks: [{ kind: 'fees', rows, total: rows.reduce((a, r) => a + r.value, 0) }],
         source: 'Masraf tablosu · 01.11.2026 tarihli oranlar (tahmini)',
-        action: { label: 'Masraf hesapla', href: '/arac/masraf' },
+        action: { label: t('Masraf hesapla'), href: '/arac/masraf' },
         followUps: ['Uygulamazsam ne olur?'],
       };
     },
   },
   {
-    keys: ['başarı', 'doğru', 'güven', 'emin'],
+    keys: [t('başarı'), t('doğru'), t('güven'), 'emin'],
     reply: () => ({
-      text: `Son ${mockModelStats.recs} önerinin %${mockModelStats.hitRate} kadarı 1 ay sonra doğru çıktı. Ortalama aylık getiri %${String(mockModelStats.avgMonthly).replace('.', ',')}; bu, parayı eşit dağıtmaktan %${String(mockModelStats.vsEqualWeight).replace('.', ',')} daha iyi.\n\nYani her zaman haklı değil. Bu yüzden her önerinin nedenini gösteriyoruz.`,
-      source: `Son ${mockModelStats.recs} öneri · model ${mockModelInfo.trainedAt} tarihinde eğitildi`,
-      action: { label: 'Veri ve model', href: '/veri' },
-      followUps: ['Neden altın?', 'Bu öneri riskli mi?'],
+      text: t('Son {a} önerinin %{b} kadarı 1 ay sonra doğru çıktı. Ortalama aylık getiri %{c}; bu, parayı eşit dağıtmaktan %{d} daha iyi.\n\nYani her zaman haklı değil. Bu yüzden her önerinin nedenini gösteriyoruz.', { a: mockModelStats.recs, b: mockModelStats.hitRate, c: String(mockModelStats.avgMonthly).replace('.', ','), d: String(mockModelStats.vsEqualWeight).replace('.', ',') }),
+      source: t('Son {a} öneri · model {b} tarihinde eğitildi', { a: mockModelStats.recs, b: mockModelInfo.trainedAt }),
+      action: { label: t('Veri ve model'), href: '/veri' },
+      followUps: [t('Neden altın?'), t('Bu öneri riskli mi?')],
     }),
   },
   {
     keys: ['enflasyon'],
     reply: () => ({
       text:
-        'Enflasyon, fiyatların genel olarak artmasıdır. Enflasyon %30 ise bugün 100 TL olan alışveriş bir yıl sonra yaklaşık 130 TL olur.\n\nParan %30 kazanmıyorsa aslında alım gücün azalıyor. Bu yüzden uygulamada "reel getiri" (enflasyondan arındırılmış kazanç) da gösteriyoruz.',
-      followUps: ['Neden altın?', 'Reel getiri nedir?'],
+        t('Enflasyon, fiyatların genel olarak artmasıdır. Enflasyon %30 ise bugün 100 TL olan alışveriş bir yıl sonra yaklaşık 130 TL olur.\n\nParan %30 kazanmıyorsa aslında alım gücün azalıyor. Bu yüzden uygulamada "reel getiri" (enflasyondan arındırılmış kazanç) da gösteriyoruz.'),
+      followUps: [t('Neden altın?'), 'Reel getiri nedir?'],
     }),
   },
   {
     keys: ['reel'],
     reply: () => ({
-      text: `Reel getiri, enflasyonu çıkardıktan sonra kalan gerçek kazançtır. Senin portföyün bu yıl reel olarak %${String(mockPortfolio.realReturnPct).replace('.', ',')} kazandırdı; yani enflasyonun biraz üstündesin.`,
-      action: { label: 'Portföyüme git', href: '/portfoy' },
+      text: t('Reel getiri, enflasyonu çıkardıktan sonra kalan gerçek kazançtır. Senin portföyün bu yıl reel olarak %{a} kazandırdı; yani enflasyonun biraz üstündesin.', { a: String(mockPortfolio.realReturnPct).replace('.', ',') }),
+      action: { label: t('Portföyüme git'), href: '/portfoy' },
       followUps: ['Enflasyon nedir?'],
     }),
   },
   {
-    keys: ['kriz', 'çöküş', 'düşerse'],
+    keys: ['kriz', t('çöküş'), t('düşerse')],
     reply: () => ({
       text:
-        'Bunu Simülatör sekmesindeki "Stres testi" ile kendin deneyebilirsin: borsa %20 düşerse, dolar %15 artarsa gibi değerleri sen girersin, portföyünün ne olacağını görürsün.',
-      followUps: ['Bu öneri riskli mi?'],
+        t('Bunu Simülatör sekmesindeki "Stres testi" ile kendin deneyebilirsin: borsa %20 düşerse, dolar %15 artarsa gibi değerleri sen girersin, portföyünün ne olacağını görürsün.'),
+      followUps: [t('Bu öneri riskli mi?')],
     }),
   },
   {
-    keys: ['portföy', 'nasıl gidiyor', 'durum'],
+    keys: [t('portföy'), t('nasıl gidiyor'), 'durum'],
     reply: () => ({
-      text: `Ana portföyün şu an ${mockPortfolio.totalValue.toLocaleString('tr-TR', { maximumFractionDigits: 0 })} TL. Bugün %${String(mockPortfolio.dailyChangePct).replace('.', ',')} arttı. En büyük payın mevduatta, ardından gram altın geliyor.`,
-      action: { label: 'Portföyüme git', href: '/portfoy' },
-      followUps: ['Bugün ne öneriyorsun?', 'Bu öneri riskli mi?'],
+      text: t('Ana portföyün şu an {a} TL. Bugün %{b} arttı. En büyük payın mevduatta, ardından gram altın geliyor.', { a: mockPortfolio.totalValue.toLocaleString(YEREL, { maximumFractionDigits: 0 }), b: String(mockPortfolio.dailyChangePct).replace('.', ',') }),
+      action: { label: t('Portföyüme git'), href: '/portfoy' },
+      followUps: [t('Bugün ne öneriyorsun?'), t('Bu öneri riskli mi?')],
     }),
   },
 ];
 
 const FALLBACK: Reply = {
   text:
-    'Bunu tam anlayamadım. Ben portföyün, bugünün önerisi ve temel finans kavramları hakkında yardımcı olabilirim. Şunlardan birini dene:',
-  followUps: ['Bugün ne öneriyorsun?', 'Neden altın?', 'Enflasyon nedir?'],
+    t('Bunu tam anlayamadım. Ben portföyün, bugünün önerisi ve temel finans kavramları hakkında yardımcı olabilirim. Şunlardan birini dene:'),
+  followUps: [t('Bugün ne öneriyorsun?'), t('Neden altın?'), 'Enflasyon nedir?'],
 };
 
 export function answer(question: string): Reply {
@@ -167,10 +168,10 @@ export function answer(question: string): Reply {
 
 // Boş sohbette gösterilen başlangıç kartları
 export const STARTERS = [
-  { icon: 'sparkles', title: 'Bugünün önerisi', q: 'Bugün ne öneriyorsun?' },
-  { icon: 'help-buoy-outline', title: 'Neden bu karar?', q: 'Neden altın?' },
-  { icon: 'shield-checkmark-outline', title: 'Risk', q: 'Bu öneri riskli mi?' },
-  { icon: 'receipt-outline', title: 'Masraflar', q: 'Masrafı ne kadar?' },
+  { icon: 'sparkles', title: t('Bugünün önerisi'), q: t('Bugün ne öneriyorsun?') },
+  { icon: 'help-buoy-outline', title: 'Neden bu karar?', q: t('Neden altın?') },
+  { icon: 'shield-checkmark-outline', title: t('Risk'), q: t('Bu öneri riskli mi?') },
+  { icon: 'receipt-outline', title: t('Masraflar'), q: t('Masrafı ne kadar?') },
 ] as const;
 
 export const AGENT_SHARE = mockAgents;

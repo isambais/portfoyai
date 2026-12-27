@@ -24,10 +24,21 @@ async def aktif_kullanici(kimlik: HTTPAuthorizationCredentials | None = Depends(
     try:
         veri = erisim_token_coz(kimlik.credentials)
     except jwt.ExpiredSignatureError:
-        raise _yetkisiz('Oturum süresi doldu, tekrar giriş yapın')          # FR-010
+        raise _yetkisiz('Oturum süresi doldu, tekrar giriş yapın') from None          # FR-010
     except jwt.InvalidTokenError:
-        raise _yetkisiz('Geçersiz token')
+        raise _yetkisiz('Geçersiz token') from None
     k = await db.get(Kullanici, uuid.UUID(veri['sub']))
     if k is None or k.status != 'active':
         raise _yetkisiz('Hesap bulunamadı')
     return k
+
+
+def mevcut_oturum(kimlik: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> uuid.UUID | None:
+    """İsteği yapan cihazın oturumu (erişim token'ındaki sid); eski token'larda yoktur."""
+    if kimlik is None:
+        return None
+    try:
+        sid = erisim_token_coz(kimlik.credentials).get('sid')
+        return uuid.UUID(sid) if sid else None
+    except (jwt.InvalidTokenError, ValueError):
+        return None

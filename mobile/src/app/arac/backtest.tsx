@@ -1,329 +1,501 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { t as tx, YEREL } from '@/i18n';
+import { Ikon, type IkonAdi } from '@/components/ikon';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator } from '@/components/yukleniyor';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { LineChart } from '@/components/line-chart';
+import { hataMetni } from '@/api/istemci';
+import { gecmisApi, sonApi, type GecmisKod, type GecmisSonuc, ikizApi, type IkizVarlik } from '@/api/simulasyon';
+import { AssetLogo } from '@/components/asset-logo';
 import { Notice } from '@/components/notice';
-import { ScreenHeader } from '@/components/screen-header';
-import { colors, radius, spacing, typography } from '@/theme';
-import {
-  type AgentKey,
-  type AssetKey,
-  type BacktestParams,
-  DATA_FIRST_YEAR,
-  DATA_LAST_YEAR,
-  type Metrics,
-  paramsKey,
-  runBacktest,
-  type StrategyKey,
-  type StrategyResult,
-  validateParams,
-} from '@/utils/backtest';
+import { usePortfoyler } from '@/hooks/use-portfoyler';
+import { colors, karanlik, radius, spacing } from '@/theme';
 
-// ── Seçenekler ──────────────────────────────────────────────────────────
-const PRESETS = [
-  { label: 'Son 1 yıl', start: 2025, end: 2026 },
-  { label: 'Son 3 yıl', start: 2023, end: 2026 },
-  { label: '2018 kur krizi', start: 2018, end: 2019 },
-  { label: 'Tüm veri', start: 2010, end: 2026 },
-];
+// UC-29 · FR-071–076 — "AI geçmişte olsaydı ne yapardı?"
+// Backend gerçek günlük fiyatlarla, her ayın ilk iş günü 4 yöntemi yeniden dağıtır: uygulamadaki yapay zekâ modeli,
+// klasik yöntem, eşit böl, sadece borsa. AI o güne kadarki fiyatları görür, sonrasını bilmez.
+// Düzen "Ya şöyle yapsaydım?" ile aynı; renk pembe.
+const PEMBE = karanlik ? '#F472B6' : '#BE185D';
+const PEMBE_ACIK = '#FBCFE8';
+const PEMBE_KOYU = '#4A1230';
+const PEMBE_YAZI = karanlik ? '#2A0716' : '#FFFFFF';
+const KART = karanlik ? 'rgba(26,16,22,0.92)' : colors.background.card;
+const KENAR = karanlik ? 'rgba(244,114,182,0.10)' : 'transparent';
+const ince = (a: number) => (karanlik ? `rgba(244,114,182,${a})` : `rgba(190,24,93,${a})`);
 
-// Yatırım seçenekleri: gruplar halinde (hisseler BIST 30'dan)
-const ASSET_GROUPS: { title: string; icon: 'business-outline' | 'diamond-outline' | 'cash-outline' | 'shield-checkmark-outline'; items: { key: AssetKey; label: string }[] }[] = [
-  {
-    title: 'Hisse senetleri',
-    icon: 'business-outline',
-    items: [
-      { key: 'THYAO', label: 'THY' },
-      { key: 'GARAN', label: 'Garanti' },
-      { key: 'ASELS', label: 'Aselsan' },
-      { key: 'BIMAS', label: 'BİM' },
-      { key: 'KCHOL', label: 'Koç Holding' },
-      { key: 'AKBNK', label: 'Akbank' },
-      { key: 'EREGL', label: 'Ereğli Demir' },
-      { key: 'TUPRS', label: 'Tüpraş' },
-      { key: 'SISE', label: 'Şişecam' },
-      { key: 'FROTO', label: 'Ford Otosan' },
-    ],
-  },
-  {
-    title: 'Altın ve gümüş',
-    icon: 'diamond-outline',
-    items: [
-      { key: 'ALTIN', label: 'Gram altın' },
-      { key: 'GUMUS', label: 'Gümüş' },
-    ],
-  },
-  {
-    title: 'Döviz',
-    icon: 'cash-outline',
-    items: [
-      { key: 'USD', label: 'Dolar' },
-      { key: 'EUR', label: 'Euro' },
-    ],
-  },
-  {
-    title: 'Faiz ve fon',
-    icon: 'shield-checkmark-outline',
-    items: [
-      { key: 'MEVDUAT', label: 'Mevduat' },
-      { key: 'TAHVIL', label: 'Devlet tahvili' },
-      { key: 'PPF', label: 'Para piyasası fonu' },
-    ],
-  },
-];
-const ALL_ASSETS = ASSET_GROUPS.flatMap((g) => g.items.map((i) => i.key));
-
-// Hazır seçimler: tek dokunuşla doldur
-const ASSET_PRESETS: { label: string; keys: AssetKey[] }[] = [
-  { label: 'Benim portföyüm', keys: ['THYAO', 'GARAN', 'ASELS', 'BIMAS', 'KCHOL', 'MEVDUAT', 'ALTIN', 'USD'] },
-  { label: 'Temkinli', keys: ['MEVDUAT', 'TAHVIL', 'ALTIN', 'USD'] },
-  { label: 'Sadece hisse', keys: ['THYAO', 'GARAN', 'ASELS', 'BIMAS', 'KCHOL', 'AKBNK', 'EREGL', 'TUPRS', 'SISE', 'FROTO'] },
-  { label: 'Hepsi', keys: ALL_ASSETS },
-];
-
-const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
-
-// Teknik adlar sadece "Uzman ayarları"nda, küçük yazıyla görünür
-const AGENTS: { key: AgentKey; label: string; sub: string }[] = [
-  { key: 'ppo', label: 'PortföyAI', sub: 'Önerilen' },
-  { key: 'sac', label: 'Deneme 1', sub: 'SAC' },
-  { key: 'td3', label: 'Deneme 2', sub: 'TD3' },
-];
-
-// Yarıştığı yöntemler: kullanıcı dili + bir cümlelik açıklama (teknik ad parantezde)
-const STRATEGIES: Record<StrategyKey, { label: string; short: string; desc: string; color: string }> = {
-  ai: { label: 'PortföyAI', short: 'AI', desc: '4 uzman ajan her gün birlikte karar verir', color: colors.chart[0] },
-  esit: { label: 'Eşit böl', short: 'Eşit', desc: 'Parayı seçtiklerine eşit böler, hiç düşünmez (1/N)', color: colors.chart[2] },
-  xu100: { label: 'Sadece borsa', short: 'Borsa', desc: "Tüm parayı BIST 100'e koyup bekler", color: colors.chart[1] },
-  markowitz: { label: 'Klasik yöntem', short: 'Klasik', desc: "1950'lerden beri kullanılan risk dengeleme (Markowitz)", color: colors.chart[3] },
+const RENK: Record<GecmisKod, string> = { ai: PEMBE, klasik: '#60A5FA', esit: '#34D399', xu100: '#F5B83D' };
+const ACIKLAMA: Record<GecmisKod, string> = {
+  ai: tx('Yapay zekâ modeli her ay yeniden dağıtır'),
+  klasik: tx('Son 1 yılın fiyatlarıyla riski dengeler'),
+  esit: tx('Parayı seçtiklerine eşit böler'),
+  xu100: tx('Hepsini BIST 100\'e koyup bekler'),
 };
-
-// Sharpe sayısını kelimeye çevir: kullanıcı "0,21" görünce bir şey anlamaz
-const sharpeWord = (v: number) => (v < 0 ? 'Zayıf' : v < 0.5 ? 'Orta' : v < 1 ? 'İyi' : 'Çok iyi');
-
-// Detay tablosu satırları (ikinci seviye): hangisi "en iyi"?
-const METRIC_ROWS: {
-  key: keyof Metrics;
-  label: string;
-  info: string;
-  fmt: (v: number) => string;
-  best: 'max' | 'none';
-}[] = [
-  { key: 'total', label: 'Toplam kazanç', info: 'Baştaki paran sonunda yüzde kaç arttı.', fmt: (v) => pct(v, 0), best: 'max' },
-  { key: 'annual', label: 'Yılda ortalama', info: 'Her yıl ortalama yüzde kaç büyüdü.', fmt: (v) => pct(v, 1), best: 'max' },
-  { key: 'maxDrawdown', label: 'En kötü düşüş', info: 'En yüksek noktadan sonra en çok ne kadar düştü. Küçük olması daha az korku demek.', fmt: (v) => pct(v, 1), best: 'max' },
-  { key: 'sharpe', label: 'Riske göre kazanç', info: 'Aldığı riske göre ne kadar kazandırdı. Uzmanlar buna Sharpe oranı der; 1’in üstü çok iyi sayılır.', fmt: sharpeWord, best: 'max' },
-  { key: 'trades', label: 'Kaç kez al-sat', info: 'Dönem boyunca yapılan alım-satım sayısı. Çok işlem, çok masraf demek.', fmt: (v) => String(v), best: 'none' },
+const Y = new Date().getFullYear();
+const DONEMLER = [
+  { label: tx('Son 1 yıl'), start: Y, end: Y + 1 },
+  { label: tx('Son 3 yıl'), start: Y - 2, end: Y + 1 },
+  { label: tx('Son 5 yıl'), start: Y - 4, end: Y + 1 },
+  { label: tx('2018 kur krizi'), start: 2018, end: 2019 },
 ];
+const GROUPS = [tx('Hisse senetleri'), tx('Altın ve gümüş'), tx('Döviz'), tx('Faiz ve fon'), tx('Diğer')];
 
-function pct(v: number, digits: number) {
-  const s = Math.abs(v).toFixed(digits).replace('.', ',');
-  return (v < 0 ? '−%' : '%') + s;
-}
+const tl = (v: number) => new Intl.NumberFormat(YEREL, { maximumFractionDigits: 0 }).format(Math.round(v));
+const pct = (v: number, d = 0) => (v < 0 ? '−%' : '%') + Math.abs(v).toLocaleString(YEREL, { maximumFractionDigits: d, minimumFractionDigits: d });
+const sPct = (v: number, d = 0) => (v > 0 ? '+' : '') + pct(v, d);
+const riskWord = (v: number) => (v < 0 ? tx('Zayıf') : v < 0.5 ? tx('Orta') : v < 1 ? tx('İyi') : tx('Çok iyi'));
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const son = (v: number[]) => v[v.length - 1];
 
-// FR-075: bu kadar aydan uzun backtest "arka planda" çalışır (30 sn'den uzun süreceği varsayımı)
-const LONG_MONTHS = 96;
-
-// FR-076: önbellek. Bileşenin DIŞINDA → ekrandan çıkıp girince de hatırlanır (uygulama açık kaldıkça)
-const cache = new Map<string, StrategyResult[]>();
-
-type Phase = 'idle' | 'running' | 'background' | 'done';
-type Source = 'fresh' | 'cache' | 'background';
-
-const STEPS = ['O günlerin bilgileri hazırlanıyor (gelecek bilinmiyormuş gibi)…', 'AI 5 kez deneniyor, ortalaması alınıyor…', 'Masraflar düşülüyor, sonuçlar hesaplanıyor…'];
-
-// UC-29 · FR-071–076
 export default function BacktestScreen() {
-  const [startYear, setStartYear] = useState(2023);
-  const [endYear, setEndYear] = useState(2026);
-  const [assets, setAssets] = useState<AssetKey[]>(ASSET_PRESETS[0].keys); // varsayılan: kendi portföyün
-  const [openGroup, setOpenGroup] = useState<string | null>(null); // hangi grup açık?
-  // Ajan laboratuvarından gelindiyse model parçaları adres satırında gelir (?alg=sac&layer=mlp&ssl=0)
-  const q = useLocalSearchParams<{ alg?: string; layer?: string; ssl?: string }>();
-  const [agent, setAgent] = useState<AgentKey>(q.alg === 'sac' || q.alg === 'td3' ? q.alg : 'ppo');
-  const [layer, setLayer] = useState<'kan' | 'mlp'>(q.layer === 'mlp' ? 'mlp' : 'kan');
-  const [ssl, setSsl] = useState(q.ssl !== '0');
-  const labModel = agent !== 'ppo' || layer !== 'kan' || !ssl; // tam modelden farklı mı?
-  const [withCosts, setWithCosts] = useState(true);
-
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [step, setStep] = useState(0);
-  const [result, setResult] = useState<{ key: string; data: StrategyResult[]; source: Source } | null>(null);
-  const [info, setInfo] = useState<keyof Metrics | null>(null);
-  const [expert, setExpert] = useState(false); // Uzman ayarları açık mı?
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-
-  // Ekrandan çıkınca bekleyen zamanlayıcıları temizle
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
-
-  const params: BacktestParams = { startYear, endYear, assets, agent, withCosts, layer, ssl };
-  const errors = validateParams(params);
-  const key = paramsKey(params);
-  const months = (endYear - startYear) * 12;
-  const stale = result !== null && result.key !== key; // ayarlar değişti, sonuç eski
-
-  const toggleAsset = (a: AssetKey) =>
-    setAssets(assets.includes(a) ? assets.filter((x) => x !== a) : [...assets, a]);
-
-  const finish = (data: StrategyResult[], source: Source) => {
-    setResult({ key, data, source });
-    setPhase('done');
+  // "Son denemelerin"den gelindiyse aynı ayarlarla aç ve hemen çalıştır
+  const q = useLocalSearchParams<{ ayar?: string }>();
+  const gelen = useRef<{ baslangic?: number; bitis?: number; varliklar?: string[]; masraf?: boolean; tutar?: number } | null>(
+    (() => {
+      try {
+        return q.ayar ? JSON.parse(q.ayar) : null;
+      } catch {
+        return null;
+      }
+    })(),
+  );
+  const [otomatik, setOtomatik] = useState(!!gelen.current);
+  const { secili } = usePortfoyler();
+  const [evren, setEvren] = useState<IkizVarlik[]>([]);
+  const [benim, setBenim] = useState<string[]>([]);
+  const [assets, setAssets] = useState<string[]>([]);
+  const [startYear, setStartYear] = useState(Y - 2);
+  const [endYear, setEndYear] = useState(Y + 1);
+  const [masraf, setMasraf] = useState(true);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [res, setRes] = useState<{ key: string; data: GecmisSonuc; tutar: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [hata, setHata] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
+  const [w, setW] = useState(0);
+  const [tutar, setTutar] = useState(10_000);
+  const [tutarYazi, setTutarYazi] = useState('10.000');
+  const tutarAyarla = (v: number) => {
+    setTutar(v);
+    setTutarYazi(tl(v));
   };
+
+  useEffect(() => {
+    Promise.all([ikizApi.varliklar(), ikizApi.portfoy(secili?.id).catch(() => null)]).then(([v, p]) => {
+      setEvren(v);
+      const mine = p ? Object.keys(p.agirliklar).filter((k) => k !== 'NAKIT') : [];
+      setBenim(mine);
+      const g = gelen.current;
+      if (g?.varliklar && g.varliklar.length >= 2) {
+        setAssets(g.varliklar);
+        if (g.baslangic) setStartYear(g.baslangic);
+        if (g.bitis) setEndYear(g.bitis);
+        if (typeof g.masraf === 'boolean') setMasraf(g.masraf);
+      } else setAssets((a) => (a.length ? a : mine.length >= 2 ? mine : karmaOf(v)));
+      if (gelen.current?.tutar) tutarAyarla(gelen.current.tutar);
+      else if (p?.portfoy_id && p.deger > 0) tutarAyarla(Math.round(p.deger)); // varsayılan: portföyünün bugünkü değeri
+    }, (e) => setHata(hataMetni(e)));
+  }, [secili?.id]);
+
+  const ad = useMemo(() => Object.fromEntries(evren.map((v) => [v.kod, v.ad])), [evren]);
+  const hisseler = evren.filter((v) => v.grup === tx('Hisse senetleri')).map((v) => v.kod);
+  const PRESETS = [
+    ...(benim.length >= 2 ? [{ label: tx('Benim portföyüm'), keys: benim }] : []),
+    { label: tx('Karma'), keys: karmaOf(evren) },
+    { label: tx('Temkinli'), keys: ['XAU_G', 'USDTRY', 'EURTRY', 'MEVDUAT'].filter((k) => ad[k]) },
+    { label: tx('Sadece hisse'), keys: hisseler.slice(0, 10) },
+  ];
+
+  const key = JSON.stringify([[...assets].sort(), startYear, endYear, masraf, tutar]);
+  const stale = res !== null && res.key !== key;
+  const errors = [
+    ...(assets.length < 2 ? [tx('En az 2 yatırım seç.')] : []),
+    ...(tutar < 100 ? [tx('Tutar en az ₺100 olmalı.')] : []),
+    ...(endYear <= startYear ? [tx('Bitiş, başlangıçtan sonra olmalı.')] : []),
+    ...(endYear - startYear > 10 ? [tx('En fazla 10 yıllık dönem seçilebilir.')] : []),
+  ];
 
   const run = () => {
-    if (errors.length) return;
-    timers.current.forEach(clearTimeout);
-
-    // FR-076: daha önce çalıştırıldıysa hemen getir
-    const hit = cache.get(key);
-    if (hit) return finish(hit, 'cache');
-
-    const data = runBacktest(params);
-    cache.set(key, data);
-
-    if (months > LONG_MONTHS) {
-      // FR-075: uzun iş → arka planda; bitince "bildirim"
-      setPhase('background');
-      timers.current = [setTimeout(() => finish(data, 'background'), 3500)];
-      return;
-    }
-
-    // Normal iş: 3 adımlı ilerleme göster, sonra sonuç
-    setPhase('running');
-    setStep(0);
-    timers.current = [
-      setTimeout(() => setStep(1), 600),
-      setTimeout(() => setStep(2), 1200),
-      setTimeout(() => finish(data, 'fresh'), 1800),
-    ];
+    if (errors.length || busy) return;
+    setBusy(true);
+    setHata(null);
+    const k = key;
+    const t = tutar;
+    gecmisApi.calistir(assets, startYear, endYear, masraf, tutar).then(
+      (d) => {
+        setRes({ key: k, data: d, tutar: t });
+        setBusy(false);
+        // "Son denemelerin"e yaz: başlık dönemin adı, özet AI'nin (yoksa en iyinin) toplam getirisi
+        const donem = DONEMLER.find((x) => x.start === startYear && x.end === endYear)?.label ?? `${startYear}–${endYear > Y ? 'bugün' : endYear}`;
+        const on = d.stratejiler.find((x) => x.kod === 'ai') ?? d.stratejiler[0];
+        const tp = on?.olcu.toplam ?? 0;
+        sonApi.yaz('backtest', tx('{a} · {b} yatırım', { a: donem, b: assets.length }), { baslangic: startYear, bitis: endYear, varliklar: assets, masraf, tutar: t },
+          `${tp > 0 ? '+' : tp < 0 ? '−' : ''}%${Math.abs(Math.round(tp))}`);
+      },
+      (e) => {
+        setHata(hataMetni(e));
+        setBusy(false);
+      },
+    );
   };
+  useEffect(() => {
+    if (otomatik && evren.length && assets.length >= 2 && !busy) {
+      setOtomatik(false);
+      run();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otomatik, evren.length, assets, startYear, endYear]);
+  const toggle = (k: string) => setAssets(assets.includes(k) ? assets.filter((x) => x !== k) : [...assets, k]);
 
-  const busy = phase === 'running' || phase === 'background';
+  const data = res && !stale ? res.data : null;
+  const ai = data?.stratejiler.find((s) => s.kod === 'ai') ?? null;
+  const rivals = data?.stratejiler.filter((s) => s.kod !== 'ai') ?? [];
+  const ranked = data ? [...data.stratejiler].sort((a, b) => son(b.degerler) - son(a.degerler)) : [];
+  const rank = ai ? ranked.findIndex((s) => s.kod === 'ai') + 1 : 0;
+  const lead = ai ?? ranked[0] ?? null; // AI yoksa en iyi yöntem öne çıkar
+  const borsa = rivals.find((s) => s.kod === 'xu100');
+  const verdict = !ai
+    ? null
+    : rank === 1
+      ? { title: tx('AI kazandı'), sub: tx('3 yöntemin hepsini geçti.'), icon: 'trophy', tone: colors.positive.text }
+      : rank === 4
+        ? { title: tx('AI geride kaldı'), sub: tx('Bu dönemde 3 yöntem de daha iyi yaptı.'), icon: 'trending-down', tone: colors.negative.text }
+        : { title: tx('AI {a}. oldu', { a: rank }), sub: tx('3 yöntemden {a} tanesini geçti.', { a: 4 - rank }), icon: 'podium', tone: colors.warning.text };
+  const years = ai ? Object.keys(ai.yillar) : [];
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
+    <View style={styles.screen} onLayout={(e) => setW(e.nativeEvent.layout.width - spacing.lg * 2)}>
+      {w > 0 && (
+        <Svg width={w + spacing.lg * 2} height={320} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="btIsik" cx="50%" cy="0%" rx="75%" ry="100%">
+              <Stop offset="0" stopColor={PEMBE} stopOpacity={karanlik ? 0.36 : 0.18} />
+              <Stop offset="0.55" stopColor={PEMBE_KOYU} stopOpacity={karanlik ? 0.28 : 0.06} />
+              <Stop offset="1" stopColor={colors.background.screen} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width={w + spacing.lg * 2} height={320} fill="url(#btIsik)" />
+        </Svg>
+      )}
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <ScrollView contentContainerStyle={styles.content}>
-          <ScreenHeader title="Geçmişte dene" />
-          <Text style={styles.lead}>AI geçmişte olsaydı ne yapardı? Seçtiğin dönemde AI'yi 3 basit yöntemle yarıştır.</Text>
-
-          {/* Laboratuvardan gelen model */}
-          {labModel && (
-            <View style={styles.labBanner}>
-              <Ionicons name="flask" size={16} color={colors.warning.text} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.labTitle}>Laboratuvardaki modelin deneniyor</Text>
-                <Text style={styles.small}>
-                  {[agent.toUpperCase(), layer.toUpperCase(), ssl ? 'SSL' : 'SSL yok'].join(' · ')}
-                </Text>
+          <View style={styles.header}>
+            <Pressable style={styles.circle} onPress={() => router.back()} accessibilityLabel={tx('Geri')}>
+              <Ikon name="arrow-back" size={18} color={colors.text.primary} />
+            </Pressable>
+            <Text style={styles.title}>{tx('Geçmişte dene')}</Text>
+            <View style={styles.tagPill}>
+              <Ikon name="time" size={12} color={karanlik ? PEMBE_ACIK : PEMBE} />
+              <Text style={styles.tagText}>{tx('Gerçek veri')}</Text>
+            </View>
+          </View>
+          <Text style={styles.lead}>{tx('AI geçmişte olsaydı ne yapardı? Gerçek fiyatlarla 3 basit yöntemle yarıştır.')}</Text>
+          <View style={styles.card}>
+            {[
+              ['wallet', tx('Tutarı ve yatırımları sen seçersin.')],
+              ['calendar', tx('Her ayın başında her yöntem paranı seçtiklerine kendi kuralıyla dağıtır.')],
+              ['eye-off', tx('AI o güne kadarki fiyatları görür, sonrasını bilmez.')],
+            ].map(([i, t]) => (
+              <View key={t} style={styles.row}>
+                <Ikon name={i as IkonAdi} size={15} color={PEMBE} />
+                <Text style={[styles.small, { flex: 1, fontSize: 12 }]}>{t}</Text>
               </View>
-              <Pressable
-                onPress={() => {
-                  setAgent('ppo');
-                  setLayer('kan');
-                  setSsl(true);
-                }}
-                hitSlop={8}
-              >
-                <Text style={styles.labReset}>Tam modele dön</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {/* ── 1) DÖNEM ──────────────────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Ne zaman?</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-              {PRESETS.map((p) => {
-                const active = p.start === startYear && p.end === endYear;
-                return (
-                  <Pressable
-                    key={p.label}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => {
-                      setStartYear(p.start);
-                      setEndYear(p.end);
-                    }}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            <View style={styles.yearRow}>
-              <YearStepper label="Başlangıç" value={startYear} onChange={setStartYear} />
-              <Ionicons name="arrow-forward" size={18} color={colors.text.secondary} style={{ marginTop: 18 }} />
-              <YearStepper label="Bitiş" value={endYear} onChange={setEndYear} />
-            </View>
-            <Text style={styles.caption}>
-              Ocak {startYear} → Ocak {endYear} · {months > 0 ? `${months} ay` : '—'}
-            </Text>
+            ))}
           </View>
 
-          {/* ── 2) VARLIKLAR: hazır seçim + gruplar ──── */}
-          <View style={styles.glass}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.cardHeading}>Nelere yatırım yapılsın?</Text>
-              <Text style={styles.caption}>{assets.length} seçili</Text>
+          {/* ── BÜYÜK SONUÇ ── */}
+          {data && lead && (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.over}>
+                {lead.ad} ile · ₺{tl(res?.tutar ?? tutar)} → {new Date(data.bitis).toLocaleDateString(YEREL, { month: 'short', year: 'numeric' })}
+              </Text>
+              <Text style={styles.big}>₺{tl(son(lead.degerler))}</Text>
+              <View style={styles.row}>
+                <View style={[styles.gainPill, { backgroundColor: lead.olcu.toplam >= 0 ? colors.positive.background : colors.negative.background }]}>
+                  <Ikon name={lead.olcu.toplam >= 0 ? 'caret-up' : 'caret-down'} size={11} color={lead.olcu.toplam >= 0 ? colors.positive.text : colors.negative.text} />
+                  <Text style={[styles.gainText, { color: lead.olcu.toplam >= 0 ? colors.positive.text : colors.negative.text }]}>{pct(lead.olcu.toplam, 1)}</Text>
+                </View>
+                {borsa && lead.kod !== 'xu100' && (
+                  <Text style={styles.small}>
+                    {son(lead.degerler) >= son(borsa.degerler) ? '+' : '−'}₺{tl(Math.abs(son(lead.degerler) - son(borsa.degerler)))} sadece borsaya göre
+                  </Text>
+                )}
+              </View>
             </View>
-            <Text style={styles.small}>AI sadece seçtiklerin arasında paranı dağıtır. Hızlı seç ya da tek tek belirle:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-              {ASSET_PRESETS.map((p) => {
-                const active = sameSet(assets, p.keys);
-                return (
-                  <Pressable key={p.label} style={[styles.chip, active && styles.chipActive]} onPress={() => setAssets(p.keys)}>
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{p.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+          )}
+          {verdict && (
+            <View style={styles.row}>
+              <View style={[styles.sevIcon, { backgroundColor: ince(0.14) }]}>
+                <Ikon name={verdict.icon as IkonAdi} size={18} color={verdict.tone} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.sevText}>{verdict.title}</Text>
+                <Text style={styles.small}>{verdict.sub}</Text>
+              </View>
+            </View>
+          )}
+          {data && <MultiChart data={data} w={w} h={170} />}
+          {data && (
+            <View style={styles.legend}>
+              {data.stratejiler.map((s) => (
+                <View key={s.kod} style={styles.row}>
+                  <View style={[styles.dot, { backgroundColor: RENK[s.kod] }]} />
+                  <Text style={styles.small}>{s.ad}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          {data?.ai_not && <Notice variant="info" message={data.ai_not} />}
 
-            {ASSET_GROUPS.map((g) => {
-              const keys = g.items.map((i) => i.key);
-              const chosen = keys.filter((k) => assets.includes(k));
-              const open = openGroup === g.title;
-              const allOn = chosen.length === keys.length;
+          {/* ── TUTAR ── */}
+          <View style={styles.card}>
+            <Text style={styles.small}>{tx('Ne kadarla başlasaydın?')}</Text>
+            <View style={styles.row}>
+              <Text style={styles.tutarTL}>₺</Text>
+              <TextInput
+                style={styles.tutarInput}
+                value={tutarYazi}
+                onChangeText={(t) => {
+                  const n = parseInt(t.replace(/\D/g, '').slice(0, 10) || '0', 10);
+                  setTutar(n);
+                  setTutarYazi(n ? tl(n) : '');
+                }}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                placeholder="10.000"
+                placeholderTextColor={colors.text.secondary}
+              />
+            </View>
+          </View>
+
+          {/* ── DÖNEM ── */}
+          <View style={styles.periods}>
+            {DONEMLER.map((p) => {
+              const on = p.start === startYear && p.end === endYear;
               return (
-                <View key={g.title} style={styles.group}>
-                  <Pressable style={styles.groupHead} onPress={() => setOpenGroup(open ? null : g.title)}>
-                    <View style={styles.groupIcon}>
-                      <Ionicons name={g.icon} size={16} color={colors.accent.default} />
+                <Pressable
+                  key={p.label}
+                  style={[styles.period, on && styles.periodOn]}
+                  onPress={() => {
+                    setStartYear(p.start);
+                    setEndYear(p.end);
+                  }}
+                >
+                  <Text style={[styles.periodText, on && styles.periodTextOn]} numberOfLines={1}>
+                    {p.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.yearRow}>
+            <YearStepper label={tx('Başlangıç')} value={startYear} text={tx('Ocak {a}', { a: startYear })} onChange={(v) => setStartYear(Math.max(2010, Math.min(Y, v)))} />
+            <Ikon name="arrow-forward" size={16} color={colors.text.secondary} style={{ marginTop: 16 }} />
+            <YearStepper label={tx('Bitiş')} value={endYear} text={endYear > Y ? tx('Bugün') : tx('Ocak {a}', { a: endYear })} onChange={(v) => setEndYear(Math.max(2011, Math.min(Y + 1, v)))} />
+          </View>
+
+          {/* ── ÇALIŞTIR ── */}
+          {errors.map((e) => (
+            <Notice key={e} variant="danger" message={e} />
+          ))}
+          {hata && <Notice variant="danger" message={hata} />}
+          {stale && <Notice variant="info" message={tx('Ayarları değiştirdin. Yeni sonuç için tekrar dene.')} />}
+          <Pressable style={[styles.mainBtn, (errors.length > 0 || busy) && { opacity: 0.45 }]} onPress={run} disabled={errors.length > 0 || busy}>
+            {w > spacing.md && (
+              <Svg width={w} height={50} style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <RadialGradient id="btBtn" cx="50%" cy="0%" rx="60%" ry="140%">
+                    <Stop offset="0" stopColor={PEMBE_ACIK} stopOpacity={1} />
+                    <Stop offset="1" stopColor={PEMBE} stopOpacity={0.95} />
+                  </RadialGradient>
+                </Defs>
+                <Rect width={w} height={50} rx={25} fill="url(#btBtn)" />
+              </Svg>
+            )}
+            {busy ? <ActivityIndicator color={PEMBE_YAZI} /> : <Ikon name="play" size={16} color={PEMBE_YAZI} weight="fill" />}
+            <Text style={styles.mainBtnText}>{busy ? tx('Gerçek fiyatlarla hesaplanıyor…') : tx('Geçmişte dene')}</Text>
+          </Pressable>
+
+          {data && (
+            <>
+              {w > 0 && <Streak id="btCizgi1" w={w} />}
+
+              {/* ── RAKİPLER ── */}
+              <Text style={styles.section}>{tx('Kim ne kadar kazandırdı?')}</Text>
+              <View style={styles.card}>
+                {ranked.map((s, i) => {
+                  const fark = ai && s.kod !== 'ai' ? son(ai.degerler) - son(s.degerler) : null;
+                  return (
+                    <View key={s.kod} style={[styles.vsRow, i === 0 && { borderTopWidth: 0, paddingTop: 0 }]}>
+                      <Text style={styles.rank}>{i + 1}</Text>
+                      <View style={[styles.dot, { backgroundColor: RENK[s.kod], width: 10, height: 10, borderRadius: 5 }]} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.assetName}>{s.ad}</Text>
+                        <Text style={styles.small}>{ACIKLAMA[s.kod]}</Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.assetName}>₺{tl(son(s.degerler))}</Text>
+                        {fark != null ? (
+                          <Text style={[styles.small, { color: fark >= 0 ? colors.positive.text : colors.negative.text }]}>
+                            AI {fark >= 0 ? tx('₺{a} önde', { a: tl(fark) }) : tx('₺{a} geride', { a: tl(-fark) })}
+                          </Text>
+                        ) : (
+                          <Text style={styles.small}>{sPct(s.olcu.toplam, 0)}</Text>
+                        )}
+                      </View>
                     </View>
+                  );
+                })}
+              </View>
+
+              {/* ── ÜÇ KUTU ── */}
+              {lead && (
+                <View style={styles.statRow}>
+                  {[
+                    { icon: 'pulse', v: pct(lead.olcu.en_kotu, 0), l: tx('En kötü anı'), h: tx('tepeden en çok düşüş') },
+                    { icon: 'shield-checkmark', v: riskWord(lead.olcu.riske_gore), l: tx('Riske göre'), h: tx('riske değdi mi?') },
+                    { icon: 'swap-horizontal', v: String(lead.olcu.islem), l: tx('Al-sat'), h: masraf ? tx('masraf düşüldü') : tx('masrafsız') },
+                  ].map((t) => (
+                    <View key={t.l} style={styles.statTile}>
+                      <Ikon name={t.icon as IkonAdi} size={16} color={PEMBE} />
+                      <Text style={styles.statValue}>{t.v}</Text>
+                      <Text style={styles.statLabel}>{t.l}</Text>
+                      <Text style={styles.small}>{t.h}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* ── YIL YIL ── */}
+              {ai && years.length > 0 && (
+                <View style={styles.card}>
+                  <Text style={styles.cardHeading}>{tx('Yıl yıl')}</Text>
+                  {years.map((y) => {
+                    const a = ai.yillar[y];
+                    const enIyiRakip = Math.max(...rivals.map((r) => r.yillar[y] ?? -Infinity));
+                    const onde = a >= enIyiRakip;
+                    return (
+                      <View key={y} style={styles.yearLine}>
+                        <Text style={[styles.assetName, { width: 48 }]}>{y}</Text>
+                        <Text style={[styles.yearVal, { color: a >= 0 ? colors.positive.text : colors.negative.text }]}>{sPct(a, 0)}</Text>
+                        <Text style={[styles.small, { flex: 1 }]}>en iyi rakip {sPct(enIyiRakip, 0)}</Text>
+                        <View style={[styles.yearChip, { backgroundColor: onde ? ince(0.16) : 'transparent', borderColor: onde ? 'transparent' : ince(0.25) }]}>
+                          <Text style={[styles.yearChipText, { color: onde ? (karanlik ? PEMBE_ACIK : PEMBE) : colors.text.secondary }]}>{onde ? tx('AI önde') : tx('Geride')}</Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* ── AI PARAYI NEREYE KOYDU ── */}
+              {data.ai_dagilim.length > 0 && (
+                <View style={styles.card}>
+                  <Text style={styles.cardHeading}>{tx('AI parayı nereye koydu?')}</Text>
+                  <Text style={styles.small}>{tx('Dönem boyunca ortalama pay · son kararı')}</Text>
+                  {data.ai_dagilim.slice(0, 8).map((p) => (
+                    <View key={p.kod} style={{ gap: 6 }}>
+                      <View style={styles.rowBetween}>
+                        <AssetLogo name={p.kod} size={30} />
+                        <Text style={[styles.assetName, { flex: 1 }]}>{p.ad}</Text>
+                        <Text style={styles.smallStrong}>%{p.ortalama.toLocaleString(YEREL)}</Text>
+                        <Text style={[styles.small, { width: 52, textAlign: 'right' }]}>son %{p.son.toLocaleString(YEREL)}</Text>
+                      </View>
+                      <View style={styles.track}>
+                        <View style={[styles.bar, { width: `${Math.min(100, (p.ortalama / 40) * 100)}%` }]} />
+                      </View>
+                    </View>
+                  ))}
+                  {data.ai_disi.length > 0 && <Text style={styles.small}>{tx('AI şunları tanımıyor, onlara para koymadı: {a}.', { a: data.ai_disi.join(', ') })}</Text>}
+                </View>
+              )}
+
+              {/* ── DETAY TABLOSU ── */}
+              <Pressable style={styles.howBtn} onPress={() => setDetails(!details)}>
+                <Ikon name="grid" size={15} color={PEMBE} />
+                <Text style={styles.link}>{details ? tx('Detayları gizle') : tx('Detaylı karşılaştırma')}</Text>
+                <Ikon name={details ? 'chevron-up' : 'chevron-down'} size={15} color={PEMBE} />
+              </Pressable>
+              {details && (
+                <View style={styles.card}>
+                  <View style={styles.tRow}>
+                    <View style={{ flex: 1.4 }} />
+                    {data.stratejiler.map((s) => (
+                      <Text key={s.kod} style={[styles.tHead, { color: RENK[s.kod] }]} numberOfLines={1}>
+                        {s.ad.split(' ')[0]}
+                      </Text>
+                    ))}
+                  </View>
+                  {(
+                    [
+                      [tx('Toplam'), (s) => pct(s.olcu.toplam, 0)],
+                      [tx('Yılda ort.'), (s) => pct(s.olcu.yillik, 1)],
+                      [tx('En kötü anı'), (s) => pct(s.olcu.en_kotu, 0)],
+                      [tx('Riske göre'), (s) => riskWord(s.olcu.riske_gore)],
+                      [tx('Al-sat'), (s) => String(s.olcu.islem)],
+                    ] as [string, (s: GecmisSonuc['stratejiler'][number]) => string][]
+                  ).map(([l, f]) => (
+                    <View key={l} style={styles.tRow}>
+                      <Text style={[styles.small, { flex: 1.4 }]}>{l}</Text>
+                      {data.stratejiler.map((s) => (
+                        <Text key={s.kod} style={styles.tCell}>
+                          {f(s)}
+                        </Text>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+
+          {w > 0 && <Streak id="btCizgi2" w={w} />}
+
+          {/* ── NELERE YATIRIM ── */}
+          <View style={styles.rowBetween}>
+            <Text style={styles.section}>{tx('Nelere yatırım yapılsın?')}</Text>
+            <Text style={styles.small}>{tx('{a} seçili', { a: assets.length })}</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {PRESETS.filter((p) => p.keys.length >= 2).map((p) => {
+              const on = sameSet(assets, p.keys);
+              return (
+                <Pressable key={p.label} style={[styles.chip, on && styles.chipOn]} onPress={() => setAssets(p.keys)}>
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{p.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={styles.card}>
+            {GROUPS.map((g, gi) => {
+              const items = evren.filter((v) => v.grup === g);
+              if (!items.length) return null;
+              const chosen = items.filter((v) => assets.includes(v.kod));
+              const open = openGroup === g;
+              return (
+                <View key={g} style={[styles.group, gi === 0 && { borderTopWidth: 0, paddingTop: 0 }]}>
+                  <Pressable style={styles.rowBetween} onPress={() => setOpenGroup(open ? null : g)}>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.bodyMedium}>{g.title}</Text>
+                      <Text style={styles.assetName}>{g}</Text>
                       <Text style={styles.small} numberOfLines={1}>
-                        {chosen.length === 0
-                          ? 'Seçilmedi'
-                          : g.items.filter((i) => assets.includes(i.key)).map((i) => i.label).join(', ')}
+                        {chosen.length ? chosen.map((v) => v.ad).join(', ') : tx('Seçilmedi')}
                       </Text>
                     </View>
-                    <Text style={styles.groupCount}>
-                      {chosen.length}/{keys.length}
+                    <Text style={styles.smallStrong}>
+                      {chosen.length}/{items.length}
                     </Text>
-                    <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text.secondary} />
+                    <Ikon name={open ? 'chevron-up' : 'chevron-down'} size={15} color={colors.text.secondary} />
                   </Pressable>
                   {open && (
                     <View style={styles.chipsWrap}>
-                      <Pressable
-                        style={[styles.chip, styles.chipGhost]}
-                        onPress={() =>
-                          setAssets(allOn ? assets.filter((a) => !keys.includes(a)) : [...new Set([...assets, ...keys])])
-                        }
-                      >
-                        <Text style={[styles.chipText, { color: colors.accent.default }]}>{allOn ? 'Hiçbiri' : 'Tümü'}</Text>
-                      </Pressable>
-                      {g.items.map((a) => {
-                        const on = assets.includes(a.key);
+                      {items.map((v) => {
+                        const on = assets.includes(v.kod);
                         return (
-                          <Pressable key={a.key} style={[styles.chip, on && styles.chipOn]} onPress={() => toggleAsset(a.key)}>
-                            {on && <Ionicons name="checkmark" size={14} color={colors.accent.default} />}
-                            <Text style={[styles.chipText, on && { color: colors.accent.default }]}>{a.label}</Text>
+                          <Pressable key={v.kod} style={[styles.chip, on && styles.chipOn]} onPress={() => toggle(v.kod)}>
+                            {on && <Ikon name="checkmark" size={13} color={PEMBE_YAZI} />}
+                            <Text style={[styles.chipText, on && styles.chipTextOn]}>{v.ad}</Text>
                           </Pressable>
                         );
                       })}
@@ -332,503 +504,161 @@ export default function BacktestScreen() {
                 </View>
               );
             })}
+            <View style={[styles.group, styles.rowBetween]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.assetName}>{tx('Masrafları hesaba kat')}</Text>
+                <Text style={styles.small}>{tx('Her alım-satımda komisyon ödenir. Kapatırsan sonuç olduğundan iyi görünür.')}</Text>
+              </View>
+              <Switch value={masraf} onValueChange={setMasraf} trackColor={{ true: PEMBE }} />
+            </View>
           </View>
 
-          {/* ── 3) UZMAN AYARLARI (katlanır) ─────────── */}
-          <View style={styles.glass}>
-            <Pressable style={styles.rowBetween} onPress={() => setExpert(!expert)}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardHeading}>Uzman ayarları</Text>
-                {!expert && <Text style={styles.small}>Emin değilsen dokunma; varsayılanlar en doğrusu.</Text>}
-              </View>
-              <Ionicons name={expert ? 'chevron-up' : 'chevron-down'} size={18} color={colors.text.secondary} />
-            </Pressable>
-            {expert && (
-              <>
-                <Text style={styles.caption}>Hangi AI modeli denensin?</Text>
-                <View style={styles.agentRow}>
-                  {AGENTS.map((a) => (
-                    <Pressable key={a.key} style={[styles.agentCard, agent === a.key && styles.agentActive]} onPress={() => setAgent(a.key)}>
-                      <Text style={[styles.agentLabel, agent === a.key && { color: colors.text.inverse }]}>{a.label}</Text>
-                      <Text style={[styles.small, agent === a.key && { color: 'rgba(255,255,255,0.7)' }]}>{a.sub}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <View style={[styles.rowBetween, { marginTop: spacing.xs }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium}>Masrafları hesaba kat</Text>
-                    <Text style={styles.small}>Gerçekte her alım-satımda küçük bir ücret ödenir. Kapatırsan sonuç olduğundan iyi görünür.</Text>
-                  </View>
-                  <Switch value={withCosts} onValueChange={setWithCosts} trackColor={{ true: colors.accent.default }} />
-                </View>
-              </>
-            )}
-          </View>
-
-          {/* ── HATALAR (FR-072) + ÇALIŞTIR ───────────── */}
-          {errors.map((e) => (
-            <Notice key={e} variant="danger" message={e} />
-          ))}
-          <Pressable style={[styles.primaryPill, (errors.length > 0 || busy) && styles.disabled]} onPress={run} disabled={errors.length > 0 || busy}>
-            <Ionicons name="play" size={16} color={colors.text.inverse} />
-            <Text style={styles.primaryPillText}>{busy ? 'DENENİYOR…' : 'GEÇMİŞTE DENE'}</Text>
-          </Pressable>
-
-          {/* ── ÇALIŞIYOR ─────────────────────────────── */}
-          {phase === 'running' && (
-            <View style={styles.glass}>
-              {STEPS.map((s, i) => (
-                <View key={s} style={styles.row}>
-                  <Ionicons
-                    name={i < step ? 'checkmark-circle' : i === step ? 'ellipse' : 'ellipse-outline'}
-                    size={18}
-                    color={i <= step ? colors.accent.default : colors.text.secondary}
-                  />
-                  <Text style={[styles.body, i > step && { color: colors.text.secondary }]}>{s}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          {/* FR-075: uzun backtest arka planda */}
-          {phase === 'background' && (
-            <View style={[styles.glass, styles.row]}>
-              <Ionicons name="notifications-outline" size={22} color={colors.accent.default} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.bodyMedium}>{endYear - startYear} yıllık deneme biraz sürecek</Text>
-                <Text style={styles.caption}>Arka planda çalışıyor. Hazır olunca bildirim göndereceğiz, bu ekrandan çıkabilirsin.</Text>
-              </View>
-            </View>
-          )}
-
-          {/* ── SONUÇ ─────────────────────────────────── */}
-          {phase === 'done' && result && stale && (
-            <Notice variant="info" message="Ayarları değiştirdin. Yeni sonucu görmek için tekrar çalıştır." />
-          )}
-          {phase === 'done' && result && !stale && (
-            <Results data={result.data} source={result.source} info={info} setInfo={setInfo} params={params} />
-          )}
+          <Notice variant="warning" message={tx('Geçmişte iyi gitmesi gelecekte de iyi gideceği anlamına gelmez. Yatırım tavsiyesi değildir.')} />
         </ScrollView>
       </SafeAreaView>
     </View>
   );
 }
 
-// ── Yıl seçici: − 2023 + ───────────────────────────────────────────────
-function YearStepper({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+function karmaOf(v: IkizVarlik[]) {
+  const var_ = new Set(v.map((x) => x.kod));
+  const hisse = v.filter((x) => x.grup === tx('Hisse senetleri')).slice(0, 4).map((x) => x.kod);
+  return [...['XAU_G', 'USDTRY', 'MEVDUAT'].filter((k) => var_.has(k)), ...hisse];
+}
+
+function YearStepper({ label, value, text, onChange }: { label: string; value: number; text: string; onChange: (v: number) => void }) {
   return (
     <View style={{ flex: 1, gap: 4 }}>
-      <Text style={styles.caption}>{label}</Text>
+      <Text style={styles.small}>{label}</Text>
       <View style={styles.stepper}>
-        <Pressable style={styles.stepBtn} onPress={() => onChange(Math.max(DATA_FIRST_YEAR, value - 1))} hitSlop={6}>
-          <Ionicons name="remove" size={18} color={colors.text.primary} />
+        <Pressable style={styles.stepBtn} onPress={() => onChange(value - 1)} hitSlop={6} accessibilityLabel={tx('{a} azalt', { a: label })}>
+          <Ikon name="remove" size={14} color={colors.text.primary} />
         </Pressable>
-        <Text style={styles.stepValue}>{value}</Text>
-        <Pressable style={styles.stepBtn} onPress={() => onChange(Math.min(DATA_LAST_YEAR, value + 1))} hitSlop={6}>
-          <Ionicons name="add" size={18} color={colors.text.primary} />
+        <Text style={styles.stepValue}>{text}</Text>
+        <Pressable style={styles.stepBtn} onPress={() => onChange(value + 1)} hitSlop={6} accessibilityLabel={tx('{a} artır', { a: label })}>
+          <Ikon name="add" size={14} color={colors.text.primary} />
         </Pressable>
       </View>
     </View>
   );
 }
 
-// ── Sonuç (FR-074) ─────────────────────────────────────────────────────
-// 1) Karar kartı (koyu): AI kaçıncı oldu, 100 TL ne oldu
-// 2) Rakiplerle tek tek: AI önde mi geride mi, kaç TL?
-// 3) Üç küçük kutu: en kötü anı, riske göre kazanç, al-sat sayısı
-// 4) Grafik + "Detayları incele" tablosu (ikinci seviye)
-function Results({
-  data,
-  source,
-  info,
-  setInfo,
-  params,
-}: {
-  data: StrategyResult[];
-  source: Source;
-  info: keyof Metrics | null;
-  setInfo: (k: keyof Metrics | null) => void;
-  params: BacktestParams;
-}) {
-  const [details, setDetails] = useState(false);
-  const [hero, setHero] = useState({ w: 0, h: 0 }); // Android: SVG boyutunu ölçerek ver
-  const gid = 'bt' + useId().replace(/:/g, '');
-  const last = (d: StrategyResult) => d.values[d.values.length - 1];
-
-  const ai = data.find((d) => d.key === 'ai')!;
-  const rivals = data.filter((d) => d.key !== 'ai');
-  const ranked = [...data].sort((a, b) => last(b) - last(a));
-  const rank = ranked.findIndex((d) => d.key === 'ai') + 1; // 1..4
-  const beaten = rivals.filter((r) => last(ai) > last(r)).length;
-  const aiFinal = last(ai);
-  const maxVal = Math.max(...data.map(last));
-  const avgRivalDd = rivals.reduce((s, r) => s + r.metrics.maxDrawdown, 0) / rivals.length;
-
-  // Karar: başlık + alt cümle + rozet rengi
-  const verdict =
-    rank === 1
-      ? { title: 'AI kazandı', sub: '3 yöntemin hepsini geçti.', icon: 'trophy' as const, tone: '#34D399' }
-      : rank === 4
-        ? { title: 'AI geride kaldı', sub: 'Bu dönemde 3 yöntem de daha iyi yaptı.', icon: 'trending-down' as const, tone: '#F87171' }
-        : { title: `AI ${rank}. oldu`, sub: `3 yöntemden ${beaten} tanesini geçti.`, icon: 'podium' as const, tone: '#FBBF24' };
-
-  const SOURCE_TEXT: Record<Source, string> = {
-    fresh: 'Yeni',
-    cache: 'Önceden hazır',
-    background: 'Bildirim gönderildi',
-  };
-
+function Streak({ id, w }: { id: string; w: number }) {
   return (
-    <View style={{ gap: spacing.md }}>
-      {/* ── 1) KARAR KARTI ─────────────────────────── */}
-      <View style={styles.hero} onLayout={(e) => setHero({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        <Svg width={hero.w} height={hero.h} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#0F172A" />
-              <Stop offset="1" stopColor="#312E81" />
-            </LinearGradient>
-          </Defs>
-          <Rect width={hero.w} height={hero.h} rx={20} fill={`url(#${gid})`} />
-          <Circle cx={hero.w * 0.95} cy={0} r={110} fill="#FFFFFF" opacity={0.05} />
-        </Svg>
+    <Svg width={w} height={6}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+          <Stop offset="0" stopColor={PEMBE} stopOpacity={0} />
+          <Stop offset="0.5" stopColor={PEMBE} stopOpacity={0.9} />
+          <Stop offset="1" stopColor={PEMBE} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect y={2} width={w} height={2} rx={1} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
 
-        <View style={styles.rowBetween}>
-          <Text style={styles.heroOver}>
-            SONUÇ · {params.startYear}–{params.endYear}
-          </Text>
-          <View style={styles.heroTag}>
-            <Ionicons name={source === 'cache' ? 'flash' : 'checkmark'} size={11} color="#C7D2FE" />
-            <Text style={styles.heroTagText}>{SOURCE_TEXT[source]}</Text>
-          </View>
-        </View>
-
-        <View style={styles.verdictRow}>
-          <View style={[styles.verdictIcon, { backgroundColor: verdict.tone + '33' }]}>
-            <Ionicons name={verdict.icon} size={22} color={verdict.tone} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.verdictTitle}>{verdict.title}</Text>
-            <Text style={styles.verdictSub}>{verdict.sub}</Text>
-          </View>
-        </View>
-
-        {/* 100 TL → X TL */}
-        <View style={styles.heroMoney}>
-          <View>
-            <Text style={styles.heroLabel}>Başta</Text>
-            <Text style={styles.heroStart}>100 TL</Text>
-          </View>
-          <Ionicons name="arrow-forward" size={18} color="rgba(255,255,255,0.5)" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroLabel}>AI ile sonunda</Text>
-            <Text style={styles.heroEnd}>{Math.round(aiFinal)} TL</Text>
-          </View>
-          <View style={[styles.heroPct, { backgroundColor: aiFinal >= 100 ? '#34D39926' : '#F8717126' }]}>
-            <Text style={[styles.heroPctText, { color: aiFinal >= 100 ? '#6EE7B7' : '#FCA5A5' }]}>{pct(aiFinal - 100, 0).replace('%', aiFinal >= 100 ? '+%' : '%')}</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* ── 2) RAKİPLERLE TEK TEK ──────────────────── */}
-      <View style={styles.glass}>
-        <Text style={styles.cardHeading}>Rakiplerle karşılaştırma</Text>
-        {rivals.map((r) => {
-          const st = STRATEGIES[r.key];
-          const diff = aiFinal - last(r);
-          const ahead = diff >= 0;
-          return (
-            <View key={r.key} style={styles.vsRow}>
-              <View style={styles.rowBetween}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.bodyMedium}>{st.label}</Text>
-                  <Text style={styles.small}>{st.desc}</Text>
-                </View>
-                <View style={[styles.vsChip, { backgroundColor: ahead ? colors.positive.background : colors.negative.background }]}>
-                  <Ionicons name={ahead ? 'arrow-up' : 'arrow-down'} size={12} color={ahead ? colors.positive.text : colors.negative.text} />
-                  <Text style={[styles.vsChipText, { color: ahead ? colors.positive.text : colors.negative.text }]}>
-                    AI {Math.abs(Math.round(diff))} TL {ahead ? 'önde' : 'geride'}
-                  </Text>
-                </View>
-              </View>
-              {/* iki çubuk: üstte AI, altta rakip (aynı ölçek) */}
-              <View style={styles.vsBars}>
-                <View style={styles.vsBarLine}>
-                  <View style={styles.vsTrack}>
-                    <View style={[styles.vsBar, { width: `${(aiFinal / maxVal) * 100}%`, backgroundColor: STRATEGIES.ai.color }]} />
-                  </View>
-                  <Text style={styles.vsVal}>{Math.round(aiFinal)}</Text>
-                </View>
-                <View style={styles.vsBarLine}>
-                  <View style={styles.vsTrack}>
-                    <View style={[styles.vsBar, { width: `${(last(r) / maxVal) * 100}%`, backgroundColor: st.color }]} />
-                  </View>
-                  <Text style={styles.vsVal}>{Math.round(last(r))}</Text>
-                </View>
-              </View>
-            </View>
-          );
-        })}
-        <View style={styles.row}>
-          <View style={[styles.dot, { backgroundColor: STRATEGIES.ai.color }]} />
-          <Text style={styles.small}>AI · çubuklar 100 TL'nin sonunda kaç TL olduğunu gösterir</Text>
-        </View>
-      </View>
-
-      {/* ── 3) ÜÇ KÜÇÜK KUTU ───────────────────────── */}
-      <View style={styles.statRow}>
-        <View style={styles.statTile}>
-          <Ionicons name="pulse" size={16} color={colors.accent.default} />
-          <Text style={styles.statValue}>{pct(ai.metrics.maxDrawdown, 0)}</Text>
-          <Text style={styles.statLabel}>En kötü anı</Text>
-          <Text style={styles.statHint}>rakipler ort. {pct(avgRivalDd, 0)}</Text>
-        </View>
-        <View style={styles.statTile}>
-          <Ionicons name="shield-checkmark" size={16} color={colors.accent.default} />
-          <Text style={styles.statValue}>{sharpeWord(ai.metrics.sharpe)}</Text>
-          <Text style={styles.statLabel}>Riske göre kazanç</Text>
-          <Text style={styles.statHint}>aldığı riske değdi mi?</Text>
-        </View>
-        <View style={styles.statTile}>
-          <Ionicons name="swap-horizontal" size={16} color={colors.accent.default} />
-          <Text style={styles.statValue}>{ai.metrics.trades}</Text>
-          <Text style={styles.statLabel}>Al-sat</Text>
-          <Text style={styles.statHint}>{params.withCosts ? 'masraflar düşüldü' : 'masrafsız'}</Text>
-        </View>
-      </View>
-
-      {/* ── 4) GRAFİK + DETAY ──────────────────────── */}
-      <View style={styles.glass}>
-        <Text style={styles.cardHeading}>Yol boyunca</Text>
-        <LineChart
-          series={data.map((d) => ({ name: STRATEGIES[d.key].label, values: d.values, color: STRATEGIES[d.key].color }))}
-          unit="ay"
-          height={180}
-          format={(v) => `${Math.round(v)} TL`}
-          hint="Hepsi 100 TL ile başlar. Görmek için grafiğe dokun."
-        />
-        <Pressable style={styles.detailBtn} onPress={() => setDetails(!details)}>
-          <Text style={styles.detailText}>{details ? 'DETAYLARI GİZLE' : 'DETAYLARI İNCELE'}</Text>
-          <Ionicons name={details ? 'chevron-up' : 'chevron-down'} size={16} color={colors.text.primary} />
-        </Pressable>
-      </View>
-
-      {details && (
-        <View style={styles.glass}>
-          <Text style={styles.cardHeading}>Detaylı karşılaştırma</Text>
-          <View style={styles.tRow}>
-            <View style={styles.tLabelCell} />
-            {data.map((d) => (
-              <View key={d.key} style={styles.tCell}>
-                <View style={[styles.dot, { backgroundColor: STRATEGIES[d.key].color }]} />
-                <Text style={styles.tHead}>{STRATEGIES[d.key].short}</Text>
-              </View>
-            ))}
-          </View>
-          {METRIC_ROWS.map((m) => {
-            const vals = data.map((d) => d.metrics[m.key]);
-            const bestVal = m.best === 'max' ? Math.max(...vals) : null;
-            return (
-              <View key={m.key}>
-                <View style={[styles.tRow, styles.tBorder]}>
-                  <Pressable style={[styles.tLabelCell, styles.row]} onPress={() => setInfo(info === m.key ? null : m.key)}>
-                    <Text style={styles.tLabel}>{m.label}</Text>
-                    <Ionicons name="information-circle-outline" size={14} color={colors.text.secondary} />
-                  </Pressable>
-                  {data.map((d) => {
-                    const v = d.metrics[m.key];
-                    return (
-                      <View key={d.key} style={styles.tCell}>
-                        <Text style={[styles.tValue, v === bestVal && styles.tBest]}>{m.fmt(v)}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-                {info === m.key && <Text style={styles.infoText}>{m.info}</Text>}
-              </View>
-            );
-          })}
-          <Text style={styles.small}>Kalın: o satırdaki en iyi. AI sonucu, modelin 5 ayrı denemesinin ortalamasıdır.</Text>
-        </View>
-      )}
-
-      {/* FR-073 + FR-071 */}
-      <Notice
-        variant="info"
-        message={`Hile yok: AI her gün sadece o güne kadar olanları bildi, işlemler ertesi gün yapıldı${
-          params.withCosts ? ' ve masraflar düşüldü.' : '. Masraflar kapalı olduğu için sonuç gerçekte biraz daha düşük olur.'
-        }`}
-      />
-      <Notice variant="warning" message="Geçmişte iyi gitmesi gelecekte de iyi gideceği anlamına gelmez. Bu bir yatırım tavsiyesi değildir." />
-    </View>
+// Eksensiz çok çizgili grafik: AI (ya da öndeki) dolgulu pembe, diğerleri ince renkli çizgi
+function MultiChart({ data, w, h }: { data: GecmisSonuc; w: number; h: number }) {
+  const seri = data.stratejiler.map((s) => ({ kod: s.kod, v: s.degerler.filter(Number.isFinite) })).filter((s) => s.v.length >= 2);
+  if (w <= 0 || seri.length === 0) return <View style={{ height: h }} />;
+  const all = seri.flatMap((s) => s.v);
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const x = (i: number, n: number) => (i / (n - 1)) * w;
+  const y = (v: number) => h - 6 - ((v - min) / (max - min || 1)) * (h - 16);
+  const yol = (s: number[]) => s.map((v, i) => `${i ? 'L' : 'M'}${x(i, s.length).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const on = seri.find((s) => s.kod === 'ai') ?? seri[0];
+  return (
+    <Svg width={w} height={h}>
+      <Defs>
+        <LinearGradient id="btAlan" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={RENK[on.kod]} stopOpacity={0.3} />
+          <Stop offset="1" stopColor={RENK[on.kod]} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      {seri
+        .filter((s) => s !== on)
+        .map((s) => (
+          <Path key={s.kod} d={yol(s.v)} stroke={RENK[s.kod]} strokeWidth={1.4} strokeOpacity={0.8} fill="none" />
+        ))}
+      <Path d={`${yol(on.v)} L${w},${h} L0,${h} Z`} fill="url(#btAlan)" />
+      <Path d={yol(on.v)} stroke={RENK[on.kod]} strokeWidth={2.4} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+      <Circle cx={w} cy={y(on.v[on.v.length - 1])} r={4.5} fill={colors.background.screen} stroke={RENK[on.kod]} strokeWidth={2.5} />
+    </Svg>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  content: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm + 2, paddingBottom: spacing.xl * 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
 
-  lead: { ...typography.body, color: colors.text.secondary },
-  glass: {
-    backgroundColor: colors.glass,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  heading: { ...typography.h2, color: colors.text.primary },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  circle: { width: 40, height: 40, borderRadius: 20, backgroundColor: karanlik ? 'rgba(255,255,255,0.08)' : colors.background.card, alignItems: 'center', justifyContent: 'center' },
+  title: { flex: 1, fontSize: 24, fontWeight: '700', color: colors.text.primary },
+  tagPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: ince(0.4), borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 5 },
+  tagText: { fontSize: 11, fontWeight: '700', color: karanlik ? PEMBE_ACIK : PEMBE },
+  lead: { fontSize: 13, lineHeight: 19, color: colors.text.secondary },
 
-  chipsRow: { gap: spacing.xs },
-  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: '#FFFFFF',
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 7,
-  },
-  chipActive: { backgroundColor: colors.primary.pressed, borderColor: colors.primary.pressed },
-  chipGhost: { borderStyle: 'dashed', borderColor: colors.accent.default, backgroundColor: 'transparent' },
-  group: { gap: spacing.xs, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  groupHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  groupIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.accent.light, alignItems: 'center', justifyContent: 'center' },
-  groupCount: { ...typography.caption, fontWeight: '700', color: colors.text.secondary },
-  chipOn: { backgroundColor: colors.accent.light, borderColor: colors.accent.default },
-  chipText: { ...typography.caption, fontWeight: '600', color: colors.text.primary },
-  chipTextActive: { color: colors.text.inverse },
+  over: { fontSize: 13, color: colors.text.secondary },
+  big: { fontSize: 40, fontWeight: '700', color: colors.text.primary, letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  gainPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 3 },
+  gainText: { fontSize: 12, fontWeight: '700' },
+  sevIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  sevText: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'center' },
 
+  periods: { flexDirection: 'row', backgroundColor: KART, borderRadius: radius.full, padding: 4, borderWidth: 1, borderColor: KENAR },
+  period: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.full },
+  periodOn: { backgroundColor: karanlik ? ince(0.18) : colors.text.primary, borderWidth: 1, borderColor: karanlik ? ince(0.35) : 'transparent' },
+  periodText: { fontSize: 12, fontWeight: '600', color: colors.text.secondary },
+  periodTextOn: { color: karanlik ? PEMBE_ACIK : colors.background.screen },
   yearRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: radius.full,
-    padding: 4,
-  },
-  stepBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(30,41,59,0.06)', alignItems: 'center', justifyContent: 'center' },
-  stepValue: { fontSize: 18, fontWeight: '600', color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: radius.full, padding: 4 },
+  stepBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: karanlik ? 'rgba(255,255,255,0.08)' : colors.background.screen, alignItems: 'center', justifyContent: 'center' },
+  stepValue: { fontSize: 14, fontWeight: '700', color: colors.text.primary },
 
-  agentRow: { flexDirection: 'row', gap: spacing.xs },
-  agentCard: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: '#FFFFFF',
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    gap: 2,
-  },
-  agentActive: { backgroundColor: colors.primary.pressed, borderColor: colors.primary.pressed },
-  agentLabel: { ...typography.bodyMedium, color: colors.text.primary },
+  tutarTL: { fontSize: 28, fontWeight: '700', color: colors.text.secondary },
+  tutarInput: { flex: 1, fontSize: 30, fontWeight: '700', color: colors.text.primary, paddingVertical: 2, fontVariant: ['tabular-nums'] },
+  mainBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 50, borderRadius: 25, overflow: 'hidden', backgroundColor: PEMBE, borderWidth: 1, borderColor: ince(0.3) },
+  mainBtnText: { fontSize: 15, fontWeight: '700', color: PEMBE_YAZI },
 
-  primaryPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.primary.pressed,
-    borderRadius: radius.full,
-    paddingVertical: 16,
-  },
-  primaryPillText: { color: colors.text.inverse, fontWeight: '700', letterSpacing: 1 },
-  disabled: { opacity: 0.4 },
+  section: { fontSize: 17, fontWeight: '700', color: colors.text.primary, marginTop: spacing.xs },
+  card: { backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: 22, padding: spacing.md, gap: spacing.sm },
+  cardHeading: { fontSize: 16, fontWeight: '700', color: colors.text.primary },
+  vsRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: ince(0.08), paddingTop: spacing.sm },
+  rank: { width: 16, fontSize: 13, fontWeight: '700', color: colors.text.secondary },
+  assetName: { fontSize: 14, fontWeight: '600', color: colors.text.primary },
 
-  sourcePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-    backgroundColor: colors.accent.light,
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  sourceText: { fontSize: 11, fontWeight: '700', color: colors.accent.default },
-
-  labBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.warning.background,
-    borderRadius: radius.md,
-    padding: spacing.sm + 2,
-  },
-  labTitle: { fontSize: 13, fontWeight: '700', color: colors.warning.text },
-  labReset: { fontSize: 12, fontWeight: '700', color: colors.accent.default },
-  hero: { borderRadius: 20, padding: spacing.md + 2, gap: spacing.md, overflow: 'hidden', backgroundColor: '#1E1B4B' },
-  heroOver: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
-  heroTag: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  heroTagText: { fontSize: 10, fontWeight: '700', color: '#C7D2FE' },
-  verdictRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  verdictIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  verdictTitle: { fontSize: 24, fontWeight: '700', color: '#FFFFFF' },
-  verdictSub: { fontSize: 13, color: 'rgba(255,255,255,0.7)' },
-  rankBadge: { flexDirection: 'row', alignItems: 'baseline', backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
-  rankBig: { fontSize: 26, fontWeight: '800', color: '#FFFFFF' },
-  rankSmall: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.5)' },
-  heroMoney: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, padding: spacing.sm + 2 },
-  heroLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)' },
-  heroStart: { fontSize: 17, fontWeight: '500', color: 'rgba(255,255,255,0.8)' },
-  heroEnd: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
-  heroPct: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  heroPctText: { fontSize: 13, fontWeight: '800' },
-
-  vsRow: { gap: 8, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  vsChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
-  vsChipText: { fontSize: 12, fontWeight: '700' },
-  vsBars: { gap: 4 },
-  vsBarLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  vsTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(30,41,59,0.06)', overflow: 'hidden' },
-  vsBar: { height: 8, borderRadius: 4 },
-  vsVal: { width: 34, textAlign: 'right', fontSize: 12, fontWeight: '600', color: colors.text.secondary, fontVariant: ['tabular-nums'] },
-
-  statRow: { flexDirection: 'row', gap: spacing.xs },
-  statTile: { flex: 1, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.sm + 2, gap: 2 },
-  statValue: { fontSize: 20, fontWeight: '700', color: colors.text.primary, marginTop: 4 },
+  statRow: { flexDirection: 'row', gap: spacing.sm },
+  statTile: { flex: 1, backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: 18, padding: spacing.sm + 2, gap: 2 },
+  statValue: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginTop: 4 },
   statLabel: { fontSize: 12, fontWeight: '600', color: colors.text.primary },
-  statHint: { fontSize: 10, color: colors.text.secondary },
 
-  subheading: { ...typography.bodyMedium, color: colors.text.primary, marginTop: spacing.xs },
-  rankRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', paddingVertical: 2 },
-  rankNo: { width: 16, ...typography.bodyMedium, color: colors.text.secondary, textAlign: 'center' },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.06)', overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3 },
-  detailBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    backgroundColor: '#FFFFFF',
-    borderRadius: radius.full,
-    paddingVertical: 12,
-  },
-  detailText: { fontSize: 13, fontWeight: '700', letterSpacing: 0.8, color: colors.text.primary },
-  tRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
-  tBorder: { borderTopWidth: 1, borderTopColor: colors.edge },
-  tLabelCell: { flex: 2, gap: 3 },
-  tCell: { flex: 1, alignItems: 'flex-end', flexDirection: 'row', justifyContent: 'flex-end', gap: 4 },
-  tHead: { fontSize: 11, fontWeight: '700', color: colors.text.secondary },
-  tLabel: { fontSize: 12, color: colors.text.primary, flexShrink: 1 },
-  tValue: { fontSize: 12, color: colors.text.secondary, fontVariant: ['tabular-nums'] },
-  tBest: { fontWeight: '800', color: colors.text.primary },
+  yearLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  yearVal: { width: 56, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  yearChip: { borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
+  yearChipText: { fontSize: 11, fontWeight: '700' },
+
+  track: { height: 4, borderRadius: 2, backgroundColor: ince(0.1), marginLeft: 38 },
+  bar: { height: 4, borderRadius: 2, backgroundColor: PEMBE },
+
+  howBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  link: { fontSize: 13, fontWeight: '700', color: karanlik ? PEMBE_ACIK : PEMBE },
+  tRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tHead: { flex: 1, fontSize: 11, fontWeight: '700', textAlign: 'right' },
+  tCell: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.text.primary, textAlign: 'right', fontVariant: ['tabular-nums'] },
+
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: ince(0.08), borderRadius: radius.full, paddingHorizontal: 12, paddingVertical: 7 },
+  chipOn: { backgroundColor: PEMBE },
+  chipText: { fontSize: 12, fontWeight: '600', color: colors.text.primary },
+  chipTextOn: { color: PEMBE_YAZI },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  group: { gap: spacing.sm, borderTopWidth: 1, borderTopColor: ince(0.08), paddingTop: spacing.sm },
+
   dot: { width: 8, height: 8, borderRadius: 4 },
-  infoText: { ...typography.caption, color: colors.text.secondary, backgroundColor: colors.background.card, borderRadius: radius.sm, padding: spacing.sm, marginBottom: 6 },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  caption: { ...typography.caption, color: colors.text.secondary },
-  small: { fontSize: 11, color: colors.text.secondary },
+  small: { fontSize: 11, lineHeight: 15, color: colors.text.secondary },
+  smallStrong: { fontSize: 12, fontWeight: '700', color: colors.text.primary },
 });

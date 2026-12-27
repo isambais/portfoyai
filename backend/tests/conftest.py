@@ -12,6 +12,8 @@ from pathlib import Path
 
 # Uygulama içe aktarılmadan ÖNCE: test ortamı, test veritabanı, test anahtarları
 os.environ['ORTAM'] = 'test'
+os.environ['ISTEK_SINIRI'] = '0'          # testler aynı 'IP'den yüzlerce istek atar; sınır ayrı testte açılır
+os.environ['KIMLIK_SINIRI'] = '0'
 os.environ['POSTGRES_DB'] = os.environ.get('POSTGRES_TEST_DB', 'portfoyai_test')
 for _ad in ('VERI_ANAHTARI', 'HMAC_ANAHTARI', 'JWT_ANAHTARI'):
     os.environ[_ad] = base64.b64encode(secrets.token_bytes(32)).decode()
@@ -82,5 +84,5 @@ def db_var():
 @pytest.fixture
 def temiz_db(db_var):
     """Her test boş tablolarla başlar."""
-    sorgu('TRUNCATE users, consent_documents RESTART IDENTITY CASCADE')
+    sorgu('TRUNCATE users, consent_documents, dividends RESTART IDENTITY CASCADE')
     bildirim.GIDEN.clear()

@@ -1,9 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t } from '@/i18n';
+import { Ikon } from '@/components/ikon';
 import { useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { colors } from '@/theme';
+import { colors, tint } from '@/theme';
 import { formatTL0 } from '@/utils/format';
 
 export const PAY_CARD_W = 150;
@@ -43,16 +44,16 @@ export function PayCard({ label, last4, expiry, loaded, index }: Props) {
 
       <View>
         <Text style={styles.loaded}>{formatTL0(Number(loaded) || 0)}</Text>
-        <Text style={styles.loadedLabel}>yüklendi · {label}</Text>
+        <Text style={styles.loadedLabel}>{t('yüklendi · {a}', { a: label })}</Text>
       </View>
 
       <View style={styles.bottom}>
         <View style={styles.demo}>
-          <Ionicons name="hardware-chip-outline" size={14} color="#FFFFFF" />
+          <Ikon name="hardware-chip-outline" size={14} color="#FFFFFF" />
           <Text style={styles.demoText}>DEMO</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.expLabel}>SON KUL.</Text>
+          <Text style={styles.expLabel}>{t('SON KUL.')}</Text>
           <Text style={styles.exp}>{expiry}</Text>
         </View>
       </View>
@@ -65,9 +66,9 @@ export function AddPayCard() {
   return (
     <View style={[styles.card, styles.addCard]}>
       <View style={styles.addCircle}>
-        <Ionicons name="add" size={24} color={colors.text.primary} />
+        <Ikon name="add" size={24} color={colors.text.primary} />
       </View>
-      <Text style={styles.addText}>Kart ekle</Text>
+      <Text style={styles.addText}>{t('Kart ekle')}</Text>
     </View>
   );
 }
@@ -91,14 +92,14 @@ const styles = StyleSheet.create({
   exp: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
 
   addCard: {
-    backgroundColor: 'rgba(255,255,255,0.6)',
+    backgroundColor: colors.glass,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: 'rgba(30,41,59,0.2)',
+    borderColor: tint(0.2),
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  addCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  addCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   addText: { fontSize: 13, fontWeight: '700', color: colors.text.primary },
 });

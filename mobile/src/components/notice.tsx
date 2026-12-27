@@ -1,11 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Ikon, type IkonAdi } from '@/components/ikon';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, spacing, typography } from '@/theme';
 
 type Variant = 'danger' | 'warning' | 'info';
-type IconName = ComponentProps<typeof Ionicons>['name'];
+type IconName = IkonAdi;
 
 const VARIANTS: Record<Variant, { text: string; bg: string; icon: IconName }> = {
   danger:  { text: colors.negative.text, bg: colors.negative.background, icon: 'alert-circle-outline' },
@@ -28,7 +28,7 @@ export function Notice({
   const v = VARIANTS[variant];
   return (
     <View style={[styles.box, { backgroundColor: v.bg }]}>
-      <Ionicons name={v.icon} size={20} color={v.text} />
+      <Ikon name={v.icon} size={20} color={v.text} />
       <Text style={[styles.message, { color: v.text }]}>{message}</Text>
       {actionLabel && (
         <Pressable onPress={onAction} hitSlop={8}>

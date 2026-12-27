@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,7 +10,7 @@ export function ScreenPlaceholder({ title }: { title: string }) {
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
         <Text style={styles.title}>{title}</Text>
-        <Text style={styles.caption}>Bu ekran yakında tasarlanacak.</Text>
+        <Text style={styles.caption}>{t('Bu ekran yakında tasarlanacak.')}</Text>
       </View>
     </SafeAreaView>
   );

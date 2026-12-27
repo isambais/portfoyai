@@ -1,7 +1,25 @@
 -- ═══════════════════════════════════════════════════════════════════
 -- PortföyAI · Veritabanı şeması · PostgreSQL 16
--- Sürüm 1.1 · Hafta 4 · Ayrıntılı açıklama: veritabani_semasi.md
+-- Sürüm 1.19 · Hafta 5 · Ayrıntılı açıklama: veritabani_semasi.md
 -- v1.1: assets.asset_type'a İP3 evrenindeki silver, commodity, crypto eklendi
+-- v1.7: kart tasarımlarına 'sanal' eklendi
+-- v1.11: recommendations.edited_weights (düzenleyerek uygula), recommendation_variants.expected_return
+-- v1.13: simulation_runs (simülatör son denemeleri)
+-- v1.14: dividends (hisse temettü geçmişi)
+-- v1.15: recurring_orders, conditional_orders, dividend_payments; portfolios.dividend_mode/since
+-- v1.16: cash_movements transfer_in/out + other_portfolio_id; gifts
+-- v1.17: tracked_accounts (Gerçek hesaplarım)
+-- v1.18: user_avatars (profil görseli)
+-- v1.19: user_privacy (gizlilik tercihleri)
+-- v1.12: whatif_trials ("Ya şöyle yapsaydım?" denemeleri)
+-- v1.8: risk_assessments.details (test özeti) eklendi
+-- v1.9: goal_movements (hedef hareketleri) ve goals.auto_* (otomatik aylık birikim) eklendi
+-- v1.10: notifications.kind 'goal', notification_settings.goal_reminder, goals.completed_at eklendi
+-- v1.6: virtual_cards.network (kart tipi: visa / mastercard / troy; yalnız görünüm)
+-- v1.5: virtual_cards'a tasarım, kullanıma açık/kapalı, aylık limit ve yeni renkler
+-- v1.4: virtual_cards tablosu ve cash_movements.card_id (Cüzdan → Kartlarım; gerçek kart değil)
+-- v1.2: orders tablosu (serbest al/sat emirleri, t+1 kapanışta gerçekleşir; FR-129)
+-- v1.3: portfolios.auto_topup_since (otomatik para ekleme planının başladığı gün; FR-032)
 -- Bu dosyayı değiştirirken veritabani_semasi.md içindeki ER diyagramını
 -- ve veri sözlüğünü de güncelleyin. Kurallar: schema_test.sql
 -- ═══════════════════════════════════════════════════════════════════
@@ -130,6 +148,7 @@ CREATE TABLE risk_assessments (
   score smallint NOT NULL CHECK (score BETWEEN 6 AND 18),
   profile text NOT NULL CHECK (profile IN ('temkinli','dengeli','cesur')),
   risk_lambda numeric(4,2) NOT NULL CHECK (risk_lambda > 0),
+  details jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE risk_assessments IS 'Risk profili testinin her çözülüşü. Eski öneriler değişmesin diye geçmiş saklanır. [FR-015, FR-016, FR-018]';
@@ -139,6 +158,7 @@ COMMENT ON COLUMN risk_assessments.answers IS '6 sorunun cevapları (soru no →
 COMMENT ON COLUMN risk_assessments.score IS 'Toplam puan (6 soru × 1–3)';
 COMMENT ON COLUMN risk_assessments.profile IS 'Sonuç profili';
 COMMENT ON COLUMN risk_assessments.risk_lambda IS 'Modelin kullandığı risk katsayısı λ (FR-016)';
+COMMENT ON COLUMN risk_assessments.details IS 'Özet: {kaynak: ai|sabit, cevaplar: [{soru, cevap}]} (v1.8, eski kayıtlarda boş)';
 COMMENT ON COLUMN risk_assessments.created_at IS 'Oluşturulma zamanı';
 CREATE INDEX risk_assessments_user_idx ON risk_assessments (user_id, created_at DESC);
 
@@ -153,6 +173,10 @@ CREATE TABLE goals (
   target_date date NOT NULL,
   current_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK (current_amount >= 0),
   portfolio_id uuid,
+  auto_amount numeric(14,2) CHECK (auto_amount > 0),
+  auto_day smallint CHECK (auto_day BETWEEN 1 AND 28),
+  auto_next date,
+  completed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -166,7 +190,60 @@ COMMENT ON COLUMN goals.target_date IS 'Hedef tarihi';
 COMMENT ON COLUMN goals.current_amount IS 'Mevcut birikim';
 COMMENT ON COLUMN goals.portfolio_id IS 'İsteğe bağlı bağlı portföy (FK aşağıda)';
 COMMENT ON COLUMN goals.created_at IS 'Oluşturulma zamanı';
+COMMENT ON COLUMN goals.auto_amount IS 'Otomatik aylık birikim tutarı (boşsa kapalı) (v1.9)';
+COMMENT ON COLUMN goals.auto_day IS 'Otomatik birikimin ayın kaçında ekleneceği (1–28)';
+COMMENT ON COLUMN goals.auto_next IS 'Bir sonraki otomatik birikim günü';
+COMMENT ON COLUMN goals.completed_at IS 'Hedefe ilk ulaşıldığı an; birikim hedefin altına düşerse boşalır (v1.10)';
 COMMENT ON COLUMN goals.updated_at IS 'Son güncelleme';
+
+CREATE TABLE goal_movements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  goal_id uuid NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  amount numeric(14,2) NOT NULL CHECK (amount <> 0),
+  kind text NOT NULL CHECK (kind IN ('baslangic','ekleme','cekme','otomatik','duzeltme')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE goal_movements IS 'Hedefe eklenen / çekilen her tutar (v1.9). Artı = ekleme, eksi = çekme.';
+COMMENT ON COLUMN goal_movements.id IS 'Birincil anahtar';
+COMMENT ON COLUMN goal_movements.goal_id IS 'Hangi hedef';
+COMMENT ON COLUMN goal_movements.amount IS 'Tutar (TL); eksi değer çekme demektir';
+COMMENT ON COLUMN goal_movements.kind IS 'baslangic: hedef açılırken girilen birikim · ekleme / cekme: elle · otomatik: aylık otomatik birikim · duzeltme: düzenle ekranında birikim değiştirildi';
+COMMENT ON COLUMN goal_movements.created_at IS 'Hareket zamanı';
+CREATE INDEX goal_movements_goal_idx ON goal_movements (goal_id, created_at DESC);
+
+CREATE TABLE whatif_trials (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+  weights jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE whatif_trials IS '"Ya şöyle yapsaydım?" ekranında kaydedilen deneme dağılımları (v1.12, FR-078). Gerçek portföyü değiştirmez.';
+COMMENT ON COLUMN whatif_trials.id IS 'Birincil anahtar';
+COMMENT ON COLUMN whatif_trials.user_id IS 'Denemeyi kaydeden kullanıcı';
+COMMENT ON COLUMN whatif_trials.name IS 'Denemenin adı (kullanıcı verir)';
+COMMENT ON COLUMN whatif_trials.weights IS 'Dağılım {varlık kodu: yüzde}; NAKIT ve MEVDUAT da olabilir';
+COMMENT ON COLUMN whatif_trials.created_at IS 'Kayıt zamanı';
+CREATE INDEX whatif_trials_user_idx ON whatif_trials (user_id, created_at DESC);
+
+CREATE TABLE simulation_runs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tool text NOT NULL CHECK (tool IN ('stres','backtest','ikiz','nerede','masraf')),
+  title text NOT NULL CHECK (length(title) BETWEEN 1 AND 60),
+  params jsonb NOT NULL DEFAULT '{}'::jsonb,
+  summary text CHECK (summary IS NULL OR length(summary) <= 80),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE simulation_runs IS 'Simülatör araçlarında yapılan son denemeler (v1.13). Aynı araç + başlık tekrar çalışınca yeni satır açılmaz, zaman güncellenir.';
+COMMENT ON COLUMN simulation_runs.id IS 'Birincil anahtar';
+COMMENT ON COLUMN simulation_runs.user_id IS 'Denemeyi yapan kullanıcı';
+COMMENT ON COLUMN simulation_runs.tool IS 'Araç: stres, backtest, ikiz, nerede, masraf';
+COMMENT ON COLUMN simulation_runs.title IS 'Listede görünen ad (ör. "2018 kur krizi")';
+COMMENT ON COLUMN simulation_runs.params IS 'Aracı aynı ayarlarla yeniden açmak için ayarlar';
+COMMENT ON COLUMN simulation_runs.summary IS 'Kısa sonuç (ör. "−%12,4")';
+COMMENT ON COLUMN simulation_runs.created_at IS 'Son çalıştırma zamanı';
+CREATE INDEX simulation_runs_user_idx ON simulation_runs (user_id, created_at DESC);
 
 CREATE TABLE budget_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -460,6 +537,7 @@ CREATE TABLE portfolios (
   cash numeric(14,2) NOT NULL DEFAULT 0 CHECK (cash >= 0),
   auto_topup_amount numeric(12,2) CHECK (auto_topup_amount > 0),
   auto_topup_day smallint CHECK (auto_topup_day BETWEEN 1 AND 28),
+  auto_topup_since date,
   created_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
   CHECK (kind = 'real' OR initial_capital IS NOT NULL)
@@ -474,6 +552,7 @@ COMMENT ON COLUMN portfolios.initial_capital IS 'Başlangıç sermayesi ≥ 1.00
 COMMENT ON COLUMN portfolios.cash IS 'Yatırılmamış nakit (sanal bakiye)';
 COMMENT ON COLUMN portfolios.auto_topup_amount IS 'Aylık otomatik sanal para (FR-032)';
 COMMENT ON COLUMN portfolios.auto_topup_day IS 'Ayın kaçında eklenir';
+COMMENT ON COLUMN portfolios.auto_topup_since IS 'Planın kurulduğu gün; ilk ekleme bu günden SONRAKİ ilk ödeme günüdür (v1.3)';
 COMMENT ON COLUMN portfolios.created_at IS 'Oluşturulma zamanı';
 COMMENT ON COLUMN portfolios.deleted_at IS 'Silindiyse zamanı (FR-030)';
 CREATE INDEX portfolios_user_idx ON portfolios (user_id) WHERE deleted_at IS NULL;
@@ -502,12 +581,38 @@ COMMENT ON COLUMN holdings.quantity IS 'Miktar (lot, gram, $…)';
 COMMENT ON COLUMN holdings.avg_cost_try IS 'Ortalama alış fiyatı (gerçek portföyde isteğe bağlı) (FR-037)';
 COMMENT ON COLUMN holdings.updated_at IS 'Son güncelleme';
 
+CREATE TABLE virtual_cards (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 24),
+  color text NOT NULL CONSTRAINT virtual_cards_color_check
+    CHECK (color IN ('black','gray','rose','almond','teal','indigo','green','orange','pink','sky','slate')),
+  last4 char(4) NOT NULL CHECK (last4 ~ '^[0-9]{4}$'),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  design text NOT NULL DEFAULT 'klasik' CONSTRAINT virtual_cards_design_check
+    CHECK (design IN ('klasik','cizgili','dalga','minimal','sanal')),
+  is_active boolean NOT NULL DEFAULT true,
+  monthly_limit numeric(14,2) CHECK (monthly_limit IS NULL OR (monthly_limit > 0 AND monthly_limit <= 1000000)),
+  network text NOT NULL DEFAULT 'troy' CHECK (network IN ('visa','mastercard','troy'))
+);
+COMMENT ON TABLE virtual_cards IS 'Sanal kartlar: kullanıcının sanal parayı hangi "cep"ten yüklediğini ayırması için (v1.4). Gerçek kart değildir.';
+COMMENT ON COLUMN virtual_cards.name IS 'Kartın adı (ör. Harçlık)';
+COMMENT ON COLUMN virtual_cards.color IS 'Kart rengi';
+COMMENT ON COLUMN virtual_cards.last4 IS 'Rastgele üretilmiş 4 hane (gerçek kart numarası değil)';
+COMMENT ON COLUMN virtual_cards.design IS 'Kart tasarımı (klasik, çizgili, dalga, minimal)';
+COMMENT ON COLUMN virtual_cards.is_active IS 'Kullanıma açık mı (kapalıysa kartla yükleme yapılamaz)';
+COMMENT ON COLUMN virtual_cards.monthly_limit IS 'Bu kartla bir ayda yüklenebilecek en fazla tutar (boşsa sınırsız)';
+COMMENT ON COLUMN virtual_cards.network IS 'Kart tipi (görünüm): visa, mastercard, troy';
+CREATE INDEX virtual_cards_portfolio_idx ON virtual_cards (portfolio_id, created_at);
+
 CREATE TABLE cash_movements (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('initial','topup','auto_topup')),
-  amount numeric(14,2) NOT NULL CHECK (amount > 0 AND amount <= 1000000),
-  created_at timestamptz NOT NULL DEFAULT now()
+  kind text NOT NULL CONSTRAINT cash_movements_kind_check CHECK (kind IN ('initial','topup','auto_topup','transfer_in','transfer_out')),
+  amount numeric(14,2) NOT NULL CONSTRAINT cash_movements_amount_check
+    CHECK (amount <> 0 AND abs(amount) <= 1000000 AND (amount > 0) = (kind <> 'transfer_out')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  card_id uuid REFERENCES virtual_cards(id) ON DELETE SET NULL
 );
 COMMENT ON TABLE cash_movements IS 'Sanal bakiyeye eklenen paralar. [FR-031, FR-032]';
 COMMENT ON COLUMN cash_movements.id IS 'Birincil anahtar';
@@ -515,6 +620,7 @@ COMMENT ON COLUMN cash_movements.portfolio_id IS 'Portföy';
 COMMENT ON COLUMN cash_movements.kind IS 'Başlangıç / tek seferlik / otomatik';
 COMMENT ON COLUMN cash_movements.amount IS 'Tutar (en fazla 1.000.000 TL)';
 COMMENT ON COLUMN cash_movements.created_at IS 'Oluşturulma zamanı';
+COMMENT ON COLUMN cash_movements.card_id IS 'Para hangi sanal kartla yüklendi (yoksa doğrudan eklendi)';
 CREATE INDEX cash_movements_portfolio_idx ON cash_movements (portfolio_id, created_at DESC);
 
 CREATE TABLE portfolio_snapshots (
@@ -580,6 +686,7 @@ CREATE TABLE recommendations (
   reject_reason text CHECK (reject_reason IN ('risky','cost','disagree','other')),
   reject_note text CHECK (length(reject_note) <= 140),
   decided_at timestamptz,
+  edited_weights jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (portfolio_id, rec_date),
   CHECK (reject_reason IS NULL OR status = 'rejected'),
@@ -602,6 +709,7 @@ COMMENT ON COLUMN recommendations.status IS 'Kararın durumu (FR-131)';
 COMMENT ON COLUMN recommendations.reject_reason IS 'Reddetme sebebi; isteğe bağlı (FR-130)';
 COMMENT ON COLUMN recommendations.reject_note IS '"Diğer" seçilirse kısa not';
 COMMENT ON COLUMN recommendations.decided_at IS 'Kullanıcının karar verdiği an';
+COMMENT ON COLUMN recommendations.edited_weights IS 'Kullanıcının düzenlediği ağırlıklar {asset_id: yüzde}; status = edited iken uygulanır (v1.11)';
 COMMENT ON COLUMN recommendations.created_at IS 'Oluşturulma zamanı';
 CREATE UNIQUE INDEX recommendations_one_pending_idx ON recommendations (portfolio_id) WHERE status = 'pending';
 
@@ -626,6 +734,7 @@ CREATE TABLE recommendation_variants (
   risk_profile text NOT NULL CHECK (risk_profile IN ('temkinli','dengeli','cesur')),
   weights jsonb NOT NULL,
   volatility numeric(6,3),
+  expected_return numeric(6,3),
   PRIMARY KEY (recommendation_id, risk_profile)
 );
 COMMENT ON TABLE recommendation_variants IS 'Aynı günün temkinli / dengeli / cesur halleri (kaydırıcı için). [FR-135, FR-136 (⚪ Could)]';
@@ -633,6 +742,7 @@ COMMENT ON COLUMN recommendation_variants.recommendation_id IS 'Ana öneri';
 COMMENT ON COLUMN recommendation_variants.risk_profile IS 'Profil';
 COMMENT ON COLUMN recommendation_variants.weights IS 'Ağırlıklar {"THYAO": 8, …}';
 COMMENT ON COLUMN recommendation_variants.volatility IS 'Tahmini volatilite';
+COMMENT ON COLUMN recommendation_variants.expected_return IS 'Karışımın geçmiş 1 yıla göre yıllık beklenen getirisi (oran, v1.11)';
 
 CREATE TABLE rebalances (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -681,6 +791,40 @@ COMMENT ON COLUMN trades.price_try IS 't+1 kapanış fiyatı (FR-035)';
 COMMENT ON COLUMN trades.commission_try IS 'Komisyon (NFR-029)';
 COMMENT ON COLUMN trades.slippage_try IS 'Kayma (NFR-029)';
 COMMENT ON COLUMN trades.tax_try IS 'Stopaj / BSMV';
+
+CREATE TABLE orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  side text NOT NULL CHECK (side IN ('buy','sell')),
+  amount_try numeric(14,2) CHECK (amount_try > 0),
+  quantity numeric(20,6) CHECK (quantity > 0),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','executed','cancelled','rejected')),
+  order_date date NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  executed_on date,
+  rebalance_id uuid REFERENCES rebalances(id),
+  reject_reason text,
+  closed_at timestamptz,
+  CHECK ((side = 'buy') = (amount_try IS NOT NULL)),
+  CHECK ((side = 'sell') = (quantity IS NOT NULL)),
+  CHECK ((status = 'executed') = (rebalance_id IS NOT NULL AND executed_on IS NOT NULL))
+);
+COMMENT ON TABLE orders IS 'Serbest al / sat emirleri: verildiği gün bekler, ertesi işlem günü kapanışında gerçekleşir. [FR-035, FR-129] (v1.2)';
+COMMENT ON COLUMN orders.id IS 'Birincil anahtar';
+COMMENT ON COLUMN orders.portfolio_id IS 'Sanal portföy';
+COMMENT ON COLUMN orders.asset_id IS 'Varlık (portföy evreninde olmalı)';
+COMMENT ON COLUMN orders.side IS 'Al / sat';
+COMMENT ON COLUMN orders.amount_try IS 'Alışta harcanacak TL (maliyet dahil)';
+COMMENT ON COLUMN orders.quantity IS 'Satışta satılacak miktar';
+COMMENT ON COLUMN orders.status IS 'Bekliyor / gerçekleşti / iptal / reddedildi';
+COMMENT ON COLUMN orders.order_date IS 'Verildiği gün (İstanbul saati); gerçekleşme bundan SONRAKİ ilk işlem günü (FR-035)';
+COMMENT ON COLUMN orders.created_at IS 'Verilme zamanı';
+COMMENT ON COLUMN orders.executed_on IS 'Gerçekleştiği işlem günü (t+1)';
+COMMENT ON COLUMN orders.rebalance_id IS 'Gerçekleşince oluşan işlem kaydı (rebalances, kind = manual)';
+COMMENT ON COLUMN orders.reject_reason IS 'Reddedildiyse nedeni (ör. yetersiz nakit)';
+COMMENT ON COLUMN orders.closed_at IS 'Gerçekleşme / iptal / ret zamanı';
+CREATE INDEX orders_pending_idx ON orders (portfolio_id) WHERE status = 'pending';
 
 CREATE TABLE recommendation_outcomes (
   recommendation_id uuid NOT NULL REFERENCES recommendations(id) ON DELETE CASCADE,
@@ -775,7 +919,8 @@ CREATE TABLE notification_settings (
   weekly_email boolean NOT NULL DEFAULT false,
   quiet_start time NOT NULL DEFAULT '22:00',
   quiet_end time NOT NULL DEFAULT '08:00',
-  rec_threshold_pct numeric(4,1) NOT NULL DEFAULT 10 CHECK (rec_threshold_pct BETWEEN 1 AND 50)
+  rec_threshold_pct numeric(4,1) NOT NULL DEFAULT 10 CHECK (rec_threshold_pct BETWEEN 1 AND 50),
+  goal_reminder boolean NOT NULL DEFAULT true
 );
 COMMENT ON TABLE notification_settings IS 'Bildirim tercihleri ve sessiz saatler (kullanıcı başına bir satır). [FR-096, FR-097, FR-113]';
 COMMENT ON COLUMN notification_settings.user_id IS 'Kullanıcı';
@@ -787,6 +932,7 @@ COMMENT ON COLUMN notification_settings.weekly_email IS 'Haftalık e-posta (FR-1
 COMMENT ON COLUMN notification_settings.quiet_start IS 'Sessiz saat başı (FR-097)';
 COMMENT ON COLUMN notification_settings.quiet_end IS 'Sessiz saat sonu';
 COMMENT ON COLUMN notification_settings.rec_threshold_pct IS 'Öneri bildirimi eşiği (FR-113)';
+COMMENT ON COLUMN notification_settings.goal_reminder IS 'Hedef hatırlatmaları: hedef geride kaldıysa ya da ay sonuna doğru o ay para eklenmediyse (v1.10)';
 
 CREATE TABLE push_devices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -805,7 +951,7 @@ COMMENT ON COLUMN push_devices.created_at IS 'Oluşturulma zamanı';
 CREATE TABLE notifications (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('rec_change','crisis','alarm','daily_summary','weekly_email','backtest_done','system')),
+  kind text NOT NULL CHECK (kind IN ('rec_change','crisis','alarm','daily_summary','weekly_email','backtest_done','system','goal')),
   title text NOT NULL,
   body text NOT NULL,
   deep_link text,
@@ -818,7 +964,7 @@ CREATE TABLE notifications (
 COMMENT ON TABLE notifications IS 'Gönderilen bildirimler; 90 gün saklanır. [FR-097, FR-101, FR-113 – 117]';
 COMMENT ON COLUMN notifications.id IS 'Birincil anahtar';
 COMMENT ON COLUMN notifications.user_id IS 'Alıcı';
-COMMENT ON COLUMN notifications.kind IS 'Tür';
+COMMENT ON COLUMN notifications.kind IS 'Tür (goal: hedef hatırlatması, v1.10)';
 COMMENT ON COLUMN notifications.title IS 'Başlık';
 COMMENT ON COLUMN notifications.body IS 'Metin';
 COMMENT ON COLUMN notifications.deep_link IS 'Dokununca açılacak ekran (ör. /oneri/…) (FR-101)';
@@ -1001,11 +1147,191 @@ CREATE TRIGGER users_touch BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION 
 CREATE TRIGGER goals_touch BEFORE UPDATE ON goals FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 CREATE TRIGGER holdings_touch BEFORE UPDATE ON holdings FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 
+CREATE TABLE dividends (
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  ex_date date NOT NULL,
+  amount_try numeric(14,6) NOT NULL CHECK (amount_try > 0),
+  source text NOT NULL DEFAULT 'yfinance',
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (asset_id, ex_date)
+);
+COMMENT ON TABLE dividends IS 'Hisselerin geçmiş temettü ödemeleri, hisse başı TL (v1.14). Portföy · Temettülerim kartı için.';
+COMMENT ON COLUMN dividends.asset_id IS 'Hisse';
+COMMENT ON COLUMN dividends.ex_date IS 'Hak kullanım (temettü) tarihi';
+COMMENT ON COLUMN dividends.amount_try IS 'Hisse başı brüt temettü, TL';
+COMMENT ON COLUMN dividends.source IS 'Veri kaynağı';
+COMMENT ON COLUMN dividends.fetched_at IS 'Son çekim zamanı';
+
+ALTER TABLE portfolios ADD COLUMN dividend_mode text NOT NULL DEFAULT 'off'
+  CHECK (dividend_mode IN ('off','cash','reinvest'));
+ALTER TABLE portfolios ADD COLUMN dividend_since date;
+COMMENT ON COLUMN portfolios.dividend_mode IS 'Temettü: off (eklenmez) · cash (nakde eklenir) · reinvest (aynı hisseye yatırılır) (v1.15)';
+COMMENT ON COLUMN portfolios.dividend_since IS 'Temettü ekleme açıldığı gün; bu günden sonraki temettüler eklenir';
+
+CREATE TABLE recurring_orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  amount_try numeric(14,2) NOT NULL CHECK (amount_try BETWEEN 10 AND 1000000),
+  frequency text NOT NULL CHECK (frequency IN ('weekly','monthly')),
+  day smallint NOT NULL CHECK (day BETWEEN 1 AND 28),
+  next_date date NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  last_run date,
+  last_result text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (frequency = 'monthly' OR day BETWEEN 1 AND 5)
+);
+COMMENT ON TABLE recurring_orders IS 'Düzenli yatırım talimatı: her hafta/ay belirli günde belirli tutarla alış emri (v1.15).';
+COMMENT ON COLUMN recurring_orders.id IS 'Birincil anahtar';
+COMMENT ON COLUMN recurring_orders.portfolio_id IS 'Portföy';
+COMMENT ON COLUMN recurring_orders.asset_id IS 'Alınacak varlık';
+COMMENT ON COLUMN recurring_orders.amount_try IS 'Her seferinde harcanacak TL (maliyet dahil)';
+COMMENT ON COLUMN recurring_orders.frequency IS 'weekly | monthly';
+COMMENT ON COLUMN recurring_orders.day IS 'Haftalıkta 1–5 (Pzt–Cum), aylıkta ayın 1–28. günü';
+COMMENT ON COLUMN recurring_orders.next_date IS 'Bir sonraki emir günü';
+COMMENT ON COLUMN recurring_orders.active IS 'Duraklatılırsa false';
+COMMENT ON COLUMN recurring_orders.last_run IS 'Son çalıştığı gün';
+COMMENT ON COLUMN recurring_orders.last_result IS 'Son sonuç (emir verildi / yetersiz nakit …)';
+COMMENT ON COLUMN recurring_orders.created_at IS 'Oluşturma zamanı';
+CREATE INDEX recurring_orders_due_idx ON recurring_orders (next_date) WHERE active;
+
+CREATE TABLE conditional_orders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  kind text NOT NULL CHECK (kind IN ('limit_buy','limit_sell','stop_loss','take_profit')),
+  trigger_price numeric(18,6) NOT NULL CHECK (trigger_price > 0),
+  amount_try numeric(14,2) CHECK (amount_try BETWEEN 10 AND 1000000),
+  quantity numeric(20,6) CHECK (quantity > 0),
+  pct numeric(6,2),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','triggered','cancelled','failed')),
+  order_id uuid REFERENCES orders(id) ON DELETE SET NULL,
+  triggered_on date,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((kind = 'limit_buy') = (amount_try IS NOT NULL))
+);
+COMMENT ON TABLE conditional_orders IS 'Şartlı emirler: limit al/sat, zarar durdur, kâr al. Kapanış fiyatı eşiği geçince emir verilir (v1.15).';
+COMMENT ON COLUMN conditional_orders.id IS 'Birincil anahtar';
+COMMENT ON COLUMN conditional_orders.portfolio_id IS 'Portföy';
+COMMENT ON COLUMN conditional_orders.asset_id IS 'Varlık';
+COMMENT ON COLUMN conditional_orders.kind IS 'limit_buy (≤ fiyat al) · limit_sell (≥ fiyat sat) · stop_loss (≤ fiyat sat) · take_profit (≥ fiyat sat)';
+COMMENT ON COLUMN conditional_orders.trigger_price IS 'Tetik fiyatı, TL';
+COMMENT ON COLUMN conditional_orders.amount_try IS 'Alışta harcanacak TL';
+COMMENT ON COLUMN conditional_orders.quantity IS 'Satışta miktar; boşsa tetiklendiğinde eldekinin tamamı';
+COMMENT ON COLUMN conditional_orders.pct IS 'Zarar durdur / kâr al: ortalama maliyete göre yüzde (bilgi için)';
+COMMENT ON COLUMN conditional_orders.status IS 'active · triggered · cancelled · failed';
+COMMENT ON COLUMN conditional_orders.order_id IS 'Tetiklenince verilen emir';
+COMMENT ON COLUMN conditional_orders.triggered_on IS 'Tetiklendiği gün';
+COMMENT ON COLUMN conditional_orders.note IS 'Başarısızsa nedeni';
+COMMENT ON COLUMN conditional_orders.created_at IS 'Oluşturma zamanı';
+CREATE INDEX conditional_orders_active_idx ON conditional_orders (asset_id) WHERE status = 'active';
+
+CREATE TABLE dividend_payments (
+  portfolio_id uuid NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  ex_date date NOT NULL,
+  quantity numeric(20,6) NOT NULL CHECK (quantity > 0),
+  amount_try numeric(14,2) NOT NULL CHECK (amount_try > 0),
+  order_id uuid REFERENCES orders(id) ON DELETE SET NULL,
+  paid_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (portfolio_id, asset_id, ex_date)
+);
+COMMENT ON TABLE dividend_payments IS 'Sanal portföye eklenen temettüler (brüt) ve yeniden yatırım emri (v1.15).';
+COMMENT ON COLUMN dividend_payments.portfolio_id IS 'Portföy';
+COMMENT ON COLUMN dividend_payments.asset_id IS 'Temettüyü ödeyen hisse';
+COMMENT ON COLUMN dividend_payments.ex_date IS 'Hak kullanım tarihi';
+COMMENT ON COLUMN dividend_payments.quantity IS 'Hak kullanım gününden önceki eldeki adet';
+COMMENT ON COLUMN dividend_payments.amount_try IS 'Nakde eklenen brüt tutar';
+COMMENT ON COLUMN dividend_payments.order_id IS 'Yeniden yatırım için verilen alış emri';
+COMMENT ON COLUMN dividend_payments.paid_at IS 'Nakde eklendiği zaman';
+
+ALTER TABLE cash_movements ADD COLUMN other_portfolio_id uuid REFERENCES portfolios(id) ON DELETE SET NULL;
+COMMENT ON COLUMN cash_movements.other_portfolio_id IS 'Aktarımda karşı portföy (v1.16)';
+CREATE TABLE gifts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  from_portfolio_id uuid REFERENCES portfolios(id) ON DELETE SET NULL,
+  to_portfolio_id uuid REFERENCES portfolios(id) ON DELETE SET NULL,
+  from_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  to_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  asset_id smallint NOT NULL REFERENCES assets(id),
+  quantity numeric(20,6) NOT NULL CHECK (quantity > 0),
+  price_try numeric(18,6) NOT NULL CHECK (price_try > 0),
+  note text CHECK (note IS NULL OR length(note) <= 140),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (from_user_id IS DISTINCT FROM to_user_id)
+);
+COMMENT ON TABLE gifts IS 'Kullanıcılar arası sanal hisse/altın hediyesi (v1.16). Gönderenden düşer, alıcıya o günkü fiyatla eklenir.';
+COMMENT ON COLUMN gifts.id IS 'Birincil anahtar';
+COMMENT ON COLUMN gifts.from_portfolio_id IS 'Gönderen portföy';
+COMMENT ON COLUMN gifts.to_portfolio_id IS 'Alıcı portföy (alıcının ilk sanal portföyü)';
+COMMENT ON COLUMN gifts.from_user_id IS 'Gönderen';
+COMMENT ON COLUMN gifts.to_user_id IS 'Alıcı';
+COMMENT ON COLUMN gifts.asset_id IS 'Hediye edilen varlık';
+COMMENT ON COLUMN gifts.quantity IS 'Miktar';
+COMMENT ON COLUMN gifts.price_try IS 'Hediye günündeki son kapanış (alıcının maliyeti)';
+COMMENT ON COLUMN gifts.note IS 'Kısa not';
+COMMENT ON COLUMN gifts.created_at IS 'Gönderim zamanı';
+CREATE INDEX gifts_to_idx ON gifts (to_user_id, created_at DESC);
+CREATE INDEX gifts_from_idx ON gifts (from_user_id, created_at DESC);
+
 -- FR-126: denetim kaydı değiştirilemez
 CREATE FUNCTION forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION 'audit_log kayıtları değiştirilemez ve silinemez'; END $$;
 CREATE TRIGGER audit_log_immutable BEFORE UPDATE OR DELETE ON audit_log
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
+-- ── v1.17: Gerçek hesaplarım ──
+CREATE TABLE IF NOT EXISTS tracked_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 40),
+  kind text NOT NULL CHECK (kind IN ('vadesiz','vadeli','doviz','altin')),
+  balance_try numeric(16,2) NOT NULL CHECK (balance_try >= 0 AND balance_try <= 1000000000),
+  note text CHECK (note IS NULL OR length(note) <= 80),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tracked_accounts_user_idx ON tracked_accounts (user_id, created_at);
+COMMENT ON TABLE tracked_accounts IS 'Gerçek hesaplarım (v1.17): kullanıcının elle yazdığı banka hesabı bakiyeleri. SADECE TAKİP; para hareket etmez, banka bilgisi tutulmaz.';
+COMMENT ON COLUMN tracked_accounts.id IS 'Birincil anahtar';
+COMMENT ON COLUMN tracked_accounts.user_id IS 'Hesabın sahibi';
+COMMENT ON COLUMN tracked_accounts.name IS 'Kullanıcının verdiği ad (ör. Maaş hesabım)';
+COMMENT ON COLUMN tracked_accounts.kind IS 'Türü: vadesiz, vadeli, doviz, altin';
+COMMENT ON COLUMN tracked_accounts.balance_try IS 'Kullanıcının yazdığı güncel bakiye (TL)';
+COMMENT ON COLUMN tracked_accounts.note IS 'Kısa not (ör. faiz oranı, vade)';
+COMMENT ON COLUMN tracked_accounts.created_at IS 'Eklenme zamanı';
+COMMENT ON COLUMN tracked_accounts.updated_at IS 'Bakiyenin son güncellendiği zaman';
+
 COMMIT;
 
+-- ── v1.18: Profil görseli ──
+CREATE TABLE IF NOT EXISTS user_avatars (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  mime text NOT NULL CHECK (mime IN ('image/jpeg','image/png')),
+  image bytea NOT NULL CHECK (octet_length(image) <= 400000),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE user_avatars IS 'Profil görseli (v1.18): kullanıcının yüklediği küçültülmüş fotoğraf (en çok ~400 KB). Hesap silinince silinir.';
+COMMENT ON COLUMN user_avatars.user_id IS 'Görselin sahibi';
+COMMENT ON COLUMN user_avatars.mime IS 'Görsel türü: image/jpeg ya da image/png';
+COMMENT ON COLUMN user_avatars.image IS 'Görselin kendisi (ikili)';
+COMMENT ON COLUMN user_avatars.updated_at IS 'Son yükleme zamanı';
+
+-- ── v1.19: Gizlilik tercihleri ──
+CREATE TABLE IF NOT EXISTS user_privacy (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  hide_amounts boolean NOT NULL DEFAULT false,
+  usage_stats boolean NOT NULL DEFAULT false,
+  model_contrib boolean NOT NULL DEFAULT false,
+  marketing_email boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE user_privacy IS 'Gizlilik tercihleri (v1.19). Açık rıza gerektirdiği için hepsi varsayılan KAPALI; satır yoksa hepsi kapalı sayılır. [KVKK]';
+COMMENT ON COLUMN user_privacy.user_id IS 'Tercihlerin sahibi';
+COMMENT ON COLUMN user_privacy.hide_amounts IS 'Uygulama açılınca tutarlar gizli görünsün';
+COMMENT ON COLUMN user_privacy.usage_stats IS 'Anonim kullanım istatistiklerine izin';
+COMMENT ON COLUMN user_privacy.model_contrib IS 'Öneri kararlarının anonim olarak modeli geliştirmede kullanılmasına izin';
+COMMENT ON COLUMN user_privacy.marketing_email IS 'Duyuru ve kampanya e-postalarına (ticari ileti) izin';
+COMMENT ON COLUMN user_privacy.updated_at IS 'Son değişiklik zamanı (rıza kaydı)';

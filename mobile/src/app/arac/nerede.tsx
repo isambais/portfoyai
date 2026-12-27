@@ -1,158 +1,210 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useId, useState } from 'react';
+import { t as tx, YEREL } from '@/i18n';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { type NeredeSonuc, sonApi, useNerede } from '@/api/simulasyon';
 import { FocusChart } from '@/components/focus-chart';
-import { GradientBg } from '@/components/gradient-bg';
-import { Notice } from '@/components/notice';
-import { ScreenHeader } from '@/components/screen-header';
-import { mockAnnualInflation, mockSimEndDate } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import { Ikon } from '@/components/ikon';
+import { RenkliEkran, renkler, stiller } from '@/components/renkli-ekran';
+import { ActivityIndicator } from '@/components/yukleniyor';
+import { colors, radius, spacing } from '@/theme';
 import { formatTL0 } from '@/utils/format';
-import { simulateKeep } from '@/utils/simulate';
+
+// UC-28 · FR-069 / FR-070 / FR-071 — gerçek aylık veriyle (backend: /api/v1/simulasyon/nerede)
+// Sistem tasarımı: siyah zemin, üstten simülatör renginde (limon) ışık, ince kenarlı koyu kartlar,
+// kart dışında küçük renkli bölüm başlıkları, haplar.
+const R = renkler('#C6F432', '#65A30D', '#1A2400', '#D9F99D'); // simülatör: limon
+const S = stiller(R);
 
 const YEARS = [1, 3, 5] as const;
 const MAX_START = 10_000_000;
 const MAX_MONTHLY = 1_000_000;
-const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-const END_MONTH = 10; // Kasım (0'dan sayınca)
+const MONTHS = [tx('Oca'), tx('Şub'), tx('Mar'), tx('Nis'), tx('May'), tx('Haz'), tx('Tem'), tx('Ağu'), tx('Eyl'), tx('Eki'), tx('Kas'), tx('Ara')];
+const AYLAR = [tx('Ocak'), tx('Şubat'), tx('Mart'), tx('Nisan'), tx('Mayıs'), tx('Haziran'), tx('Temmuz'), tx('Ağustos'), tx('Eylül'), tx('Ekim'), tx('Kasım'), tx('Aralık')];
+// Siyah zeminde parlak görünen renkler
+const RENK: Record<string, string> = {
+  portfoyai: '#818CF8',
+  altin: '#FBBF24',
+  xu100: '#FB923C',
+  mevduat: '#38BDF8',
+  usd: '#34D399',
+  eur: '#C084FC',
+  yastik: '#94A3B8',
+};
 
 const digits = (t: string) => t.replace(/\D/g, '').replace(/^0+/, '').slice(0, 8);
-const grouped = (t: string) => (t ? new Intl.NumberFormat('tr-TR').format(Number(t)) : '');
+const grouped = (t: string) => (t ? new Intl.NumberFormat(YEREL).format(Number(t)) : '');
 const signedTL = (v: number) => (v >= 0 ? '+' : '−') + formatTL0(Math.abs(v));
+const ayYaz = (g: string, kisa = false) => {
+  const d = new Date(g);
+  return `${kisa ? MONTHS[d.getMonth()] : AYLAR[d.getMonth()]} ${d.getFullYear()}`;
+};
 
-// UC-28 · FR-069 / FR-070 / FR-071
 export default function WhereToKeepScreen() {
-  const [startText, setStartText] = useState('10000');
-  const [monthlyText, setMonthlyText] = useState('1000');
-  const [years, setYears] = useState<(typeof YEARS)[number]>(3);
+  // Hedef detayından gelinirse: şu anki birikim, aylık tutar ve hedefe en yakın süre hazır gelir
+  // Simülatördeki "Son denemelerin"den gelinirse ayar JSON'u: { baslangic, aylik, yil }
+  const ham = useLocalSearchParams<{ baslangic?: string; aylik?: string; yil?: string; ayar?: string }>();
+  const ayar = (() => {
+    try {
+      return ham.ayar ? (JSON.parse(ham.ayar) as { baslangic?: number; aylik?: number; yil?: number }) : {};
+    } catch {
+      return {};
+    }
+  })();
+  const p = {
+    baslangic: ham.baslangic ?? (ayar.baslangic != null ? String(ayar.baslangic) : undefined),
+    aylik: ham.aylik ?? (ayar.aylik != null ? String(ayar.aylik) : undefined),
+    yil: ham.yil ?? (ayar.yil != null ? String(ayar.yil) : undefined),
+  };
+  const ilkYil = YEARS.reduce((a, b) => (Math.abs(b - Number(p.yil ?? 3)) < Math.abs(a - Number(p.yil ?? 3)) ? b : a));
+  const [startText, setStartText] = useState(p.baslangic ? String(Math.round(Number(p.baslangic)) || 0) : '10000');
+  const [monthlyText, setMonthlyText] = useState(p.aylik ? String(Math.round(Number(p.aylik)) || 0) : '1000');
+  const [years, setYears] = useState<(typeof YEARS)[number]>(ilkYil);
   const [real, setReal] = useState(false); // false: TL · true: alım gücüyle (reel)
   const [focus, setFocus] = useState<string | null>(null); // grafikte vurgulanan seçenek
   const [howOpen, setHowOpen] = useState(false);
-  const [hero, setHero] = useState({ w: 0, h: 0 });
-  const gid = 'nh' + useId().replace(/:/g, '');
 
   const start = Number(startText) || 0;
   const monthly = Number(monthlyText) || 0;
   const startTooBig = start > MAX_START;
   const monthlyTooBig = monthly > MAX_MONTHLY;
   const valid = start + monthly > 0 && !startTooBig && !monthlyTooBig;
-  const sim = valid ? simulateKeep(start, monthly, years) : null;
+  const { sonuc: sim, yukleniyor, hata } = useNerede(start, monthly, years, valid);
+  const guncel = sim && sim.months === years * 12 ? sim : null; // süre değişince eski süre gösterilmesin
 
-  const startYear = mockSimEndDate.year - years;
-  const startLabel = `${mockSimEndDate.month} ${startYear}`;
+  // Sonuç gelince (yazmayı bıraktıktan kısa süre sonra) backend'deki son denemelere yaz:
+  // Simülatör sekmesindeki kart bu rakamlarla dinamik olarak güncellenir. Aynı başlık tekrar yazılırsa üstüne yazılır.
+  useEffect(() => {
+    if (!guncel || yukleniyor) return;
+    const t = setTimeout(() => {
+      const enIyi = [...guncel.results].sort((a, b) => b.nominal[guncel.months] - a.nominal[guncel.months])[0];
+      sonApi.yaz(
+        'nerede',
+        tx('{a} + ayda {b}', { a: formatTL0(start), b: formatTL0(monthly) }),
+        { baslangic: start, aylik: monthly, yil: years },
+        enIyi ? enIyi.name : null,
+      );
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [guncel, yukleniyor, start, monthly, years]);
+
+  const startLabel = guncel ? ayYaz(guncel.baslangic) : '';
   const xLabel = (i: number) => {
-    const m = END_MONTH + i;
-    return `${MONTHS[m % 12]} ${startYear + Math.floor(m / 12)}`;
+    if (!guncel) return '';
+    const d = new Date(guncel.baslangic);
+    const m = d.getMonth() + i;
+    return `${MONTHS[m % 12]} ${d.getFullYear() + Math.floor(m / 12)}`;
   };
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
-      <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <ScreenHeader title="Paramı nerede tutsam?" />
-          <Text style={styles.lead}>Aynı parayı 6 farklı yerde tutsaydın bugün ne kadar olurdu? Rakamları değiştir, sonuç hemen değişsin.</Text>
+    <RenkliEkran r={R} baslik={tx('Paramı nerede tutsam?')} alt={tx('Aynı para 7 farklı yerde ne olurdu?')}>
+      {/* ── GİRİŞLER (FR-069) ── */}
+      <Text style={S.bolum}>Ne kadar?</Text>
+      <View style={S.kart}>
+        <View style={st.girisSatir}>
+          <MoneyInput label={tx('Başta')} value={startText} onChange={setStartText} error={startTooBig} />
+          <View style={st.dikeyAyrac} />
+          <MoneyInput label={tx('Her ay')} value={monthlyText} onChange={setMonthlyText} error={monthlyTooBig} />
+        </View>
+        {startTooBig && <Text style={S.hata}>{tx('Başta en fazla {a} olabilir.', { a: formatTL0(MAX_START) })}</Text>}
+        {monthlyTooBig && <Text style={S.hata}>Her ay en fazla {formatTL0(MAX_MONTHLY)} olabilir.</Text>}
 
-          {/* ── GİRİŞLER (FR-069) ─────────────────── */}
-          <View style={styles.glass}>
-            <View style={styles.inputRow}>
-              <MoneyInput label="Başta" value={startText} onChange={setStartText} error={startTooBig} />
-              <View style={styles.plus}>
-                <Ionicons name="add" size={16} color={colors.text.secondary} />
-              </View>
-              <MoneyInput label="Her ay" value={monthlyText} onChange={setMonthlyText} error={monthlyTooBig} />
-            </View>
-            {startTooBig && <Text style={styles.error}>Başlangıç en fazla {formatTL0(MAX_START)} olabilir.</Text>}
-            {monthlyTooBig && <Text style={styles.error}>Aylık ekleme en fazla {formatTL0(MAX_MONTHLY)} olabilir.</Text>}
+        <View style={S.segment}>
+          {YEARS.map((y) => (
+            <Pressable key={y} style={[S.segmentItem, years === y && S.segmentOn]} onPress={() => setYears(y)}>
+              <Text style={[S.segmentText, years === y && S.segmentTextOn]}>{tx('{a} yıl önce', { a: y })}</Text>
+            </Pressable>
+          ))}
+        </View>
 
-            <View style={styles.segment}>
-              {YEARS.map((y) => (
-                <Pressable key={y} style={[styles.segItem, years === y && styles.segActive]} onPress={() => setYears(y)}>
-                  <Text style={[styles.segText, years === y && styles.segTextActive]}>{y} yıl önce</Text>
-                </Pressable>
-              ))}
+        {valid && (
+          <View style={st.ucKutu}>
+            <View style={[S.ic, st.kucukKutu]}>
+              <Text style={st.etiket}>{tx('Yatırdığın')}</Text>
+              <Text style={st.kutuDeger} numberOfLines={1} adjustsFontSizeToFit>{formatTL0(start + monthly * years * 12)}</Text>
             </View>
-            {sim && (
-              <Text style={styles.small}>
-                Toplam yatırdığın: <Text style={styles.smallStrong}>{formatTL0(sim.invested)}</Text>
-                {monthly > 0 && ` (${formatTL0(start)} + ${sim.months} × ${formatTL0(monthly)})`}
+            <View style={[S.ic, st.kucukKutu]}>
+              <Text style={st.etiket}>{tx('Dönem')}</Text>
+              <Text style={st.kutuDeger} numberOfLines={1} adjustsFontSizeToFit>
+                {guncel ? `${ayYaz(guncel.baslangic, true)} →` : '—'}
               </Text>
-            )}
+            </View>
+            <View style={[S.ic, st.kucukKutu]}>
+              <Text style={st.etiket}>{tx('Enflasyon')}</Text>
+              <Text style={st.kutuDeger} numberOfLines={1}>
+                {guncel?.yillik_enflasyon != null ? `%${Math.round(guncel.yillik_enflasyon)}` : '—'}
+              </Text>
+              <Text style={st.kutuAlt}>{tx('yıllık')}</Text>
+            </View>
           </View>
+        )}
+      </View>
 
-          {!sim ? (
-            <Text style={styles.caption}>Sonucu görmek için bir tutar gir.</Text>
-          ) : (
-            <Result
-              sim={sim}
-              real={real}
-              setReal={setReal}
-              focus={focus}
-              setFocus={setFocus}
-              startLabel={startLabel}
-              years={years}
-              xLabel={xLabel}
-              hero={hero}
-              setHero={setHero}
-              gid={gid}
-            />
-          )}
+      {!valid ? (
+        <Text style={[S.caption, { textAlign: 'center' }]}>{tx('Sonucu görmek için bir tutar gir.')}</Text>
+      ) : hata && !guncel ? (
+        <Text style={[S.hata, { textAlign: 'center' }]}>{hata}</Text>
+      ) : !guncel ? (
+        <ActivityIndicator color={R.VURGU} style={{ marginVertical: spacing.xl }} />
+      ) : (
+        <View style={[{ gap: spacing.md }, yukleniyor && { opacity: 0.55 }]}>
+          <Result sim={guncel} real={real} setReal={setReal} focus={focus} setFocus={setFocus} startLabel={startLabel} years={years} xLabel={xLabel} />
+        </View>
+      )}
 
-          {/* ── NASIL HESAPLANDI? ─────────────────── */}
-          <Pressable style={styles.howBtn} onPress={() => setHowOpen(!howOpen)}>
-            <Ionicons name="calculator-outline" size={16} color={colors.accent.default} />
-            <Text style={styles.link}>Nasıl hesaplandı?</Text>
-            <Ionicons name={howOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.accent.default} />
-          </Pressable>
-          {howOpen && (
-            <View style={styles.glass}>
-              <Text style={styles.body}>
-                • {startLabel} – {mockSimEndDate.month} {mockSimEndDate.year} arasındaki aylık fiyatlar kullanılır. Her ay o ayın getirisi eklenir, sonra
-                aylık eklemen yatırılır.
-              </Text>
-              <Text style={styles.body}>• Mevduatta stopaj düşülmüş net faiz, altında alış-satış farkı, PortföyAI'de komisyon ve kayma düşülür.</Text>
-              <Text style={styles.body}>
-                • "Alım gücüyle" görünümünde her değer, dönemdeki fiyat artışına (yıllık ortalama %{Math.round(mockAnnualInflation * 100)} enflasyon)
-                bölünür. Yani "{startLabel} fiyatlarıyla bu para ne alırdı?" sorusunun cevabıdır.
-              </Text>
+      {/* ── NASIL HESAPLANDI? ── */}
+      <Pressable style={st.howBtn} onPress={() => setHowOpen(!howOpen)}>
+        <Ikon name="calculator-outline" size={16} color={R.VURGU_ACIK} />
+        <Text style={st.link}>{tx('Nasıl hesaplandı?')}</Text>
+        <Ikon name={howOpen ? 'chevron-up' : 'chevron-down'} size={16} color={R.VURGU_ACIK} />
+      </Pressable>
+      {howOpen && (
+        <View style={S.kart}>
+          {[
+            tx('Seçtiğin dönemin gerçek aylık fiyatları kullanılır. Her ay getiri eklenir, sonra aylık eklemen yatırılır.'),
+            tx('Mevduatta vergisi düşülmüş net faiz, altında alış-satış farkı, PortföyAI’de komisyon düşülür.'),
+            tx('“Alım gücü” görünümü enflasyonu çıkarır: {a} fiyatlarıyla bu para ne alırdı?', { a: startLabel || 'başlangıç' }),
+          ].map((t) => (
+            <View key={t} style={st.madde}>
+              <View style={st.maddeNokta} />
+              <Text style={[S.body, { flex: 1 }]}>{t}</Text>
             </View>
-          )}
+          ))}
+        </View>
+      )}
 
-          <Notice variant="warning" message="Geçmiş performans geleceği garanti etmez. Bu bir yatırım tavsiyesi değildir." />
-        </ScrollView>
-      </SafeAreaView>
-    </View>
+      <Text style={[S.caption, { textAlign: 'center', fontSize: 11 }]}>{tx('Geçmiş sonuçlar geleceği garanti etmez. Yatırım tavsiyesi değildir.')}</Text>
+    </RenkliEkran>
   );
 }
 
-// ── TL giriş kutusu ────────────────────────────────────────────────────
+// ── Büyük rakamlı TL girişi ──
 function MoneyInput({ label, value, onChange, error }: { label: string; value: string; onChange: (v: string) => void; error: boolean }) {
   return (
-    <View style={{ flex: 1, gap: 4 }}>
-      <Text style={styles.inputLabel}>{label}</Text>
-      <View style={[styles.amountBox, error && { borderColor: colors.negative.text }]}>
-        <Text style={styles.prefix}>₺</Text>
+    <View style={{ flex: 1, gap: 2 }}>
+      <Text style={st.etiket}>{label}</Text>
+      <View style={st.tutarSatir}>
+        <Text style={[st.tl, error && { color: colors.negative.text }]}>₺</Text>
         <TextInput
-          style={styles.amountInput}
+          style={[st.tutarGirdi, error && { color: colors.negative.text }]}
           value={grouped(value)}
           onChangeText={(t) => onChange(digits(t))}
           keyboardType="number-pad"
           placeholder="0"
           placeholderTextColor={colors.text.secondary}
+          accessibilityLabel={label}
         />
       </View>
     </View>
   );
 }
 
-// ── Sonuç: karar kartı + grafik + sıralama ─────────────────────────────
-type Sim = ReturnType<typeof simulateKeep>;
+// ── Sonuç: en çok büyüten, iki kutu, uyarı, grafik, sıralama ──
+type Sim = Omit<NeredeSonuc, 'results'> & { results: (NeredeSonuc['results'][number] & { color: string })[] };
 
 function Result({
-  sim,
+  sim: ham,
   real,
   setReal,
   focus,
@@ -160,11 +212,8 @@ function Result({
   startLabel,
   years,
   xLabel,
-  hero,
-  setHero,
-  gid,
 }: {
-  sim: Sim;
+  sim: NeredeSonuc;
   real: boolean;
   setReal: (v: boolean) => void;
   focus: string | null;
@@ -172,18 +221,14 @@ function Result({
   startLabel: string;
   years: number;
   xLabel: (i: number) => string;
-  hero: { w: number; h: number };
-  setHero: (v: { w: number; h: number }) => void;
-  gid: string;
 }) {
+  const sim: Sim = { ...ham, results: ham.results.map((r) => ({ ...r, color: RENK[r.key] ?? R.VURGU })) };
   const end = sim.months;
   const vals = (r: Sim['results'][number]) => (real ? r.real : r.nominal);
   const base = real ? sim.investedReal : sim.invested;
 
-  // Yatırdığın toplam, ay ay (grafikteki gri çizgi)
-  //   TL:        başlangıç + aylık × ay
-  //   alım gücü: başlangıç + Σ aylık ÷ o ayın fiyat endeksi
-  const first = sim.results[0].nominal[0];
+  // Yatırdığın toplam, ay ay (grafikteki kesikli çizgi)
+  const first = sim.results.find((r) => r.key === 'yastik')?.nominal[0] ?? 0;
   const perMonth = (sim.invested - first) / Math.max(1, end);
   const invested: number[] = [first];
   for (let m = 1; m <= end; m++) invested.push(invested[m - 1] + (real ? perMonth / sim.cpi[m] : perMonth));
@@ -194,197 +239,154 @@ function Result({
   const max = vals(best)[end];
   const pillow = sim.results.find((r) => r.key === 'yastik')!;
   const pillowLoss = Math.round((1 - pillow.real[end] / sim.investedReal) * 100);
+  const gain = vals(best)[end] - base;
 
   return (
     <>
-      {/* ── KARAR KARTI ───────────────────────── */}
-      <View style={styles.hero} onLayout={(e) => setHero({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        <Svg width={hero.w} height={hero.h} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor="#0F172A" />
-              <Stop offset="1" stopColor="#312E81" />
-            </LinearGradient>
-          </Defs>
-          <Rect width={hero.w} height={hero.h} rx={24} fill={`url(#${gid})`} />
-          <Circle cx={hero.w * 0.95} cy={0} r={100} fill={best.color} opacity={0.18} />
-        </Svg>
-        <Text style={styles.heroOver}>{years} YILDA EN ÇOK BÜYÜTEN</Text>
-        <View style={styles.row}>
-          <View style={[styles.heroBadge, { backgroundColor: best.color }]}>
-            <Ionicons name="trophy" size={16} color="#FFFFFF" />
-          </View>
-          <Text style={styles.heroWinner}>{best.name}</Text>
+      {/* ── EN ÇOK BÜYÜTEN ── */}
+      <Text style={S.bolum}>{tx('Sonuç')}</Text>
+      <View style={[S.kart, st.hero, { borderColor: best.color + '40' }]}>
+        <View style={[st.heroIsik, { backgroundColor: best.color }]} pointerEvents="none" />
+        <Text style={S.caption}>{tx('{a} yılda en çok büyüten', { a: years })}</Text>
+        <View style={[st.kazananHap, { backgroundColor: best.color + '22', borderColor: best.color + '55' }]}>
+          <View style={[st.nokta, { backgroundColor: best.color }]} />
+          <Text style={[st.kazananYazi, { color: best.color }]}>{best.name}</Text>
         </View>
-        <Text style={styles.heroBig}>{formatTL0(vals(best)[end])}</Text>
-        <View style={styles.heroStats}>
-          <View style={styles.heroStat}>
-            <Text style={styles.heroLabel}>Yatırdığın</Text>
-            <Text style={styles.heroStatVal}>{formatTL0(base)}</Text>
+        <Text style={st.heroBuyuk} adjustsFontSizeToFit numberOfLines={1}>
+          {formatTL0(vals(best)[end])}
+        </Text>
+        <Text style={S.caption}>{real ? tx('{a} fiyatlarıyla', { a: startLabel }) : tx('bugünkü değeri')}</Text>
+        <View style={st.ikiKutu}>
+          <View style={[S.ic, st.kucukKutu]}>
+            <Text style={st.etiket}>{tx('Yatırdığın')}</Text>
+            <Text style={st.kutuDeger}>{formatTL0(base)}</Text>
           </View>
-          <View style={styles.heroDivider} />
-          <View style={styles.heroStat}>
-            <Text style={styles.heroLabel}>Kazancın</Text>
-            <Text style={[styles.heroStatVal, { color: '#6EE7B7' }]}>{signedTL(vals(best)[end] - base)}</Text>
+          <View style={[S.ic, st.kucukKutu]}>
+            <Text style={st.etiket}>{gain >= 0 ? tx('Kazancın') : tx('Kaybın')}</Text>
+            <Text style={[st.kutuDeger, { color: gain >= 0 ? colors.positive.text : colors.negative.text }]}>{signedTL(gain)}</Text>
           </View>
-        </View>
-        <View style={styles.heroWarn}>
-          <Ionicons name="alert-circle" size={16} color="#FCA5A5" />
-          <Text style={styles.heroWarnText}>
-            Yastık altında tutsaydın, paran aynı kalırdı ama <Text style={{ fontWeight: '800', color: '#FFFFFF' }}>alım gücünün %{pillowLoss}</Text> kadarı
-            erirdi.
-          </Text>
         </View>
       </View>
 
-      {/* ── GRAFİK ────────────────────────────── */}
-      <View style={styles.glass}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.cardHeading}>Yolculuk</Text>
-          <View style={styles.miniSeg}>
-            <Pressable style={[styles.miniItem, !real && styles.miniActive]} onPress={() => setReal(false)}>
-              <Text style={[styles.miniText, !real && styles.miniTextActive]}>TL</Text>
-            </Pressable>
-            <Pressable style={[styles.miniItem, real && styles.miniActive]} onPress={() => setReal(true)}>
-              <Text style={[styles.miniText, real && styles.miniTextActive]}>Alım gücü</Text>
-            </Pressable>
-          </View>
+      <View style={[S.kart, st.uyari]}>
+        <View style={st.uyariIkon}>
+          <Ikon name="alert-circle" size={18} color="#F87171" />
         </View>
-        {real && <Text style={styles.small}>Enflasyon çıkarılmış: değerler {startLabel} fiyatlarıyla.</Text>}
+        <Text style={[S.body, { flex: 1 }]}>
+          {tx('Yastık altında tutsaydın, alım gücünün')} <Text style={{ fontWeight: '800', color: '#F87171' }}>%{pillowLoss}</Text>{tx('’i erirdi.')}
+        </Text>
+      </View>
 
-        {/* seçenek çipleri: dokununca grafikte o çizgi öne çıkar */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+      {/* ── GRAFİK ── */}
+      <View style={S.rowBetween}>
+        <Text style={S.bolum}>{tx('Paran nasıl büyüdü?')}</Text>
+        <View style={[S.segment, { marginTop: spacing.sm }]}>
+          {[
+            { k: false, ad: 'TL' },
+            { k: true, ad: tx('Alım gücü') },
+          ].map((x) => (
+            <Pressable key={x.ad} style={[st.miniItem, real === x.k && S.segmentOn]} onPress={() => setReal(x.k)}>
+              <Text style={[S.segmentText, real === x.k && S.segmentTextOn]}>{x.ad}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      <View style={S.kart}>
+        <Text style={S.caption}>{tx('Bir seçeneğe dokun, çizgisi öne çıksın.')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.chips}>
           {sim.results.map((r) => {
             const on = r.key === focusKey;
             return (
-              <Pressable key={r.key} style={[styles.chip, on && { backgroundColor: r.color, borderColor: r.color }]} onPress={() => setFocus(r.key)}>
-                <View style={[styles.dot, { backgroundColor: on ? '#FFFFFF' : r.color }]} />
-                <Text style={[styles.chipText, on && { color: '#FFFFFF' }]}>{r.name}</Text>
+              <Pressable key={r.key} style={[S.chip, st.chip, on && { backgroundColor: r.color + '24', borderColor: r.color }]} onPress={() => setFocus(r.key)}>
+                <View style={[st.nokta, { backgroundColor: r.color }]} />
+                <Text style={[S.chipText, on && { color: r.color }]}>{r.name}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
-
         <FocusChart
-          series={sim.results.map((r) => ({ key: r.key, name: r.name, color: r.color, values: vals(r), dashed: r.dashed }))}
+          series={sim.results.map((r) => ({ key: r.key, name: r.name, color: r.color, values: vals(r), dashed: r.key === 'yastik' }))}
           focus={focusKey}
-          reference={{ name: 'Yatırdığın toplam', values: invested }}
+          reference={{ name: tx('Yatırdığın'), values: invested }}
           xLabel={xLabel}
           height={230}
         />
       </View>
 
-      {/* ── SIRALAMA ──────────────────────────── */}
-      <View style={styles.glass}>
-        <Text style={styles.cardHeading}>Sıralama</Text>
+      {/* ── SIRALAMA ── */}
+      <Text style={S.bolum}>{tx('Sıralama')}</Text>
+      <View style={[S.kart, { paddingVertical: spacing.xs, gap: 0 }]}>
         {ranked.map((r, i) => {
           const v = vals(r)[end];
           const diff = v - base;
           const flat = Math.abs(diff) < 1;
           const on = r.key === focusKey;
           return (
-            <Pressable key={r.key} style={[styles.rankRow, on && styles.rankOn]} onPress={() => setFocus(r.key)}>
-              <View style={[styles.medal, i < 3 && { backgroundColor: ['#F59E0B', '#94A3B8', '#B45309'][i] }]}>
-                <Text style={[styles.medalText, i < 3 && { color: '#FFFFFF' }]}>{i + 1}</Text>
+            <Pressable key={r.key} style={[st.sira, i > 0 && S.ayrac]} onPress={() => setFocus(r.key)}>
+              <View style={[st.siraNo, on && { backgroundColor: r.color + '26' }]}>
+                <Text style={[st.siraNoYazi, on && { color: r.color }]}>{i + 1}</Text>
               </View>
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={styles.rowBetween}>
-                  <View style={styles.row}>
-                    <View style={[styles.dot, { backgroundColor: r.color }]} />
-                    <Text style={styles.bodyMedium}>{r.name}</Text>
-                  </View>
-                  <Text style={styles.rankVal}>{formatTL0(v)}</Text>
+              <View style={{ flex: 1, gap: 5 }}>
+                <View style={S.rowBetween}>
+                  <Text style={[st.siraAd, on && { color: r.color }]} numberOfLines={1}>{r.name}</Text>
+                  <Text style={st.siraDeger}>{formatTL0(v)}</Text>
                 </View>
-                <View style={styles.track}>
-                  <View style={[styles.bar, { width: `${Math.max(3, (v / max) * 100)}%`, backgroundColor: r.color }]} />
+                <View style={st.iz}>
+                  <View style={[st.dolu, { width: `${Math.max(3, (v / max) * 100)}%`, backgroundColor: r.color }]} />
                 </View>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.small, { flex: 1 }]}>{r.note}</Text>
-                  <View
-                    style={[
-                      styles.diffPill,
-                      { backgroundColor: flat ? 'rgba(30,41,59,0.06)' : diff > 0 ? colors.positive.background : colors.negative.background },
-                    ]}
-                  >
-                    <Text style={[styles.diffText, { color: flat ? colors.text.secondary : diff > 0 ? colors.positive.text : colors.negative.text }]}>
-                      {flat ? '±₺0' : signedTL(diff)}
-                    </Text>
-                  </View>
+                <View style={S.rowBetween}>
+                  <Text style={[st.kutuAlt, { flex: 1 }]} numberOfLines={1}>{r.note}</Text>
+                  <Text style={[st.fark, { color: flat ? colors.text.secondary : diff > 0 ? colors.positive.text : colors.negative.text }]}>
+                    {flat ? '±₺0' : signedTL(diff)}
+                  </Text>
                 </View>
               </View>
             </Pressable>
           );
         })}
-        <Text style={styles.small}>Yeşil/kırmızı: yatırdığın toplama göre kazanç ya da kayıp. Bir satıra dokun, grafikte öne çıksın.</Text>
       </View>
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  lead: { ...typography.body, color: colors.text.secondary },
+const st = StyleSheet.create({
+  girisSatir: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.md },
+  dikeyAyrac: { width: 1, backgroundColor: R.AYRAC },
+  etiket: { fontSize: 12, fontWeight: '600', color: colors.text.secondary },
+  tutarSatir: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tl: { fontSize: 22, fontWeight: '600', color: R.VURGU },
+  tutarGirdi: { flex: 1, fontSize: 26, fontWeight: '700', color: colors.text.primary, paddingVertical: 2, letterSpacing: -0.5, fontVariant: ['tabular-nums'], outlineWidth: 0 },
 
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
+  ucKutu: { flexDirection: 'row', gap: spacing.sm },
+  ikiKutu: { flexDirection: 'row', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.sm },
+  kucukKutu: { flex: 1 },
+  kutuDeger: { fontSize: 16, fontWeight: '800', color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  kutuAlt: { fontSize: 11, color: colors.text.secondary },
 
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
-  plus: { width: 24, height: 44, alignItems: 'center', justifyContent: 'center' },
-  inputLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, color: colors.text.secondary },
-  amountBox: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: colors.edge, borderRadius: radius.md, paddingHorizontal: spacing.sm },
-  prefix: { fontSize: 18, color: colors.text.secondary },
-  amountInput: { flex: 1, width: 40, fontSize: 22, fontWeight: '600', color: colors.text.primary, paddingVertical: 8, outlineWidth: 0 },
-  error: { ...typography.caption, color: colors.negative.text },
+  hero: { alignItems: 'center', paddingVertical: spacing.lg, overflow: 'hidden', gap: 6 },
+  heroIsik: { position: 'absolute', top: -90, width: 220, height: 220, borderRadius: 110, opacity: 0.13 },
+  kazananHap: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: radius.full, paddingHorizontal: 12, paddingVertical: 5 },
+  kazananYazi: { fontSize: 14, fontWeight: '800' },
+  heroBuyuk: { fontSize: 44, fontWeight: '700', color: colors.text.primary, letterSpacing: -1.5, fontVariant: ['tabular-nums'] },
 
-  segment: { flexDirection: 'row', backgroundColor: 'rgba(30,41,59,0.06)', borderRadius: radius.full, padding: 3 },
-  segItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: radius.full },
-  segActive: { backgroundColor: colors.primary.pressed },
-  segText: { ...typography.caption, fontWeight: '600', color: colors.text.secondary },
-  segTextActive: { color: colors.text.inverse },
+  uyari: { flexDirection: 'row', alignItems: 'center', borderColor: 'rgba(248,113,113,0.25)' },
+  uyariIkon: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(248,113,113,0.14)', alignItems: 'center', justifyContent: 'center' },
 
-  hero: { borderRadius: 24, padding: spacing.lg, gap: spacing.sm, overflow: 'hidden', backgroundColor: '#1E1B4B' },
-  heroOver: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
-  heroBadge: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  heroWinner: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
-  heroBig: { fontSize: 40, fontWeight: '300', color: '#FFFFFF', letterSpacing: -1 },
-  heroStats: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 14, padding: spacing.sm },
-  heroStat: { flex: 1, gap: 2, paddingHorizontal: 4 },
-  heroDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.12)' },
-  heroLabel: { fontSize: 11, color: 'rgba(255,255,255,0.55)' },
-  heroStatVal: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  heroWarn: { flexDirection: 'row', gap: 6, alignItems: 'flex-start', backgroundColor: 'rgba(248,113,113,0.12)', borderRadius: 12, padding: spacing.sm },
-  heroWarnText: { flex: 1, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.85)' },
-
-  miniSeg: { flexDirection: 'row', backgroundColor: 'rgba(30,41,59,0.06)', borderRadius: radius.full, padding: 3 },
   miniItem: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.full },
-  miniActive: { backgroundColor: colors.primary.pressed },
-  miniText: { fontSize: 12, fontWeight: '700', color: colors.text.secondary },
-  miniTextActive: { color: colors.text.inverse },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  nokta: { width: 8, height: 8, borderRadius: 4 },
 
-  chipsRow: { gap: spacing.xs },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: colors.edge, backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { fontSize: 12, fontWeight: '600', color: colors.text.primary },
-  dot: { width: 9, height: 9, borderRadius: 5 },
+  sira: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', paddingVertical: spacing.sm + 2 },
+  siraNo: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.05)', alignItems: 'center', justifyContent: 'center' },
+  siraNoYazi: { fontSize: 13, fontWeight: '800', color: colors.text.secondary },
+  siraAd: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text.primary },
+  siraDeger: { fontSize: 15, fontWeight: '800', color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  iz: { height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' },
+  dolu: { height: 5, borderRadius: 3 },
+  fark: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
 
-  rankRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', borderRadius: radius.md, padding: 6, marginHorizontal: -6 },
-  rankOn: { backgroundColor: 'rgba(79,70,229,0.06)' },
-  medal: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(30,41,59,0.06)', alignItems: 'center', justifyContent: 'center' },
-  medalText: { fontSize: 12, fontWeight: '800', color: colors.text.secondary },
-  rankVal: { fontSize: 15, fontWeight: '700', color: colors.text.primary, fontVariant: ['tabular-nums'] },
-  track: { height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.06)', overflow: 'hidden' },
-  bar: { height: 6, borderRadius: 3 },
-  diffPill: { borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 2 },
-  diffText: { fontSize: 11, fontWeight: '700' },
-
-  howBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  caption: { ...typography.caption, color: colors.text.secondary },
-  small: { fontSize: 11, color: colors.text.secondary },
-  smallStrong: { fontSize: 11, fontWeight: '700', color: colors.text.primary },
+  howBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', marginTop: spacing.xs },
+  link: { fontSize: 13, fontWeight: '700', color: R.VURGU_ACIK },
+  madde: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
+  maddeNokta: { width: 6, height: 6, borderRadius: 3, backgroundColor: R.VURGU, marginTop: 8 },
 });

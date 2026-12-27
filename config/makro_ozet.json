@@ -1,0 +1,71 @@
+{
+  "oznitelikler": [
+    "enflasyon_yillik",
+    "faiz",
+    "reel_faiz",
+    "kur_ivme20"
+  ],
+  "olcek": {
+    "ortalama": {
+      "enflasyon_yillik": 0.10044500288372994,
+      "faiz": 0.10570421471172961,
+      "reel_faiz": 0.0040457273752741284,
+      "kur_ivme20": 0.012814205665199977
+    },
+    "std": {
+      "enflasyon_yillik": 0.03532246165998854,
+      "faiz": 0.05159420358726664,
+      "reel_faiz": 0.023071663907276573,
+      "kur_ivme20": 0.04158601856123376
+    }
+  },
+  "dogrulama_usd_sharpe": {
+    "PPO basit": 0.4968362652427338,
+    "PPO + SSL": 0.6154176676153507,
+    "PPO + makro": 0.652903008987315,
+    "PPO + SSL + makro": 0.6553165368613069
+  },
+  "karsilastirma": {
+    "M1 makro (SSL üstüne)": {
+      "a": "PPO + SSL + makro",
+      "b": "PPO + SSL",
+      "sharpe_a": 0.6553165368613069,
+      "sharpe_b": 0.6154176676153507,
+      "iyilesme": 0.06483218039637734,
+      "p": 0.727,
+      "aralik90": [
+        -0.08724250366687966,
+        0.8824353985853675
+      ],
+      "gecti": false
+    },
+    "M2 makro (SSL yok)": {
+      "a": "PPO + makro",
+      "b": "PPO basit",
+      "sharpe_a": 0.652903008987315,
+      "sharpe_b": 0.4968362652427338,
+      "iyilesme": 0.31412107904066433,
+      "p": 0.23,
+      "aralik90": [
+        0.0716994069592837,
+        2.9981149664491458
+      ],
+      "gecti": false
+    },
+    "SSL (kayıtlı, defter 13)": {
+      "a": "PPO + SSL",
+      "b": "PPO basit",
+      "sharpe_a": 0.6154176676153507,
+      "sharpe_b": 0.4968362652427338,
+      "iyilesme": 0.23867300088225823,
+      "p": 0.4054,
+      "aralik90": [
+        0.03594623271963189,
+        1.990296689147743
+      ],
+      "gecti": false
+    }
+  },
+  "haber": "Ek deneye çekildi: geçmiş Türkçe haber arşivi yok (İP6 risk planı); FR-108 gereği nötr (0).",
+  "not_": "Test okunmadı. Kural sonuçtan önce yazıldı."
+}

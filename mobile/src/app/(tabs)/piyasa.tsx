@@ -1,262 +1,435 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { t, YEREL } from '@/i18n';
 import { router } from 'expo-router';
-import { useId, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@/hooks/odak';
+import { useCallback, useMemo, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Uyari } from '@/components/uyari';
+import { ActivityIndicator } from '@/components/yukleniyor';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { GradientBg } from '@/components/gradient-bg';
-import { Sparkline } from '@/components/sparkline';
-import { mockAssetInfo, mockCalendar, mockDataSources, mockMacroIndicators, mockMarket, mockNews, type MarketGroup } from '@/data/mock';
-import { colors, radius, spacing, typography } from '@/theme';
+import type { Fiyat, Gosterge } from '@/api/piyasa';
+import { piyasaApi } from '@/api/piyasa';
+import { kategoriFotoAdresi, kategoriFotolariYenile, useKategoriFotolari } from '@/api/kategori-foto';
+import { AssetLogo } from '@/components/asset-logo';
+import { Ikon } from '@/components/ikon';
+import { KATEGORILER, ortalama, type Kategori } from '@/data/kategoriler';
+import { favoriler, useFavoriler } from '@/hooks/use-favoriler';
+import { altAd, degisim, fiyatYaz, kisaAd, piyasaYenile, usePiyasa, yuzdeYaz, type Donem } from '@/hooks/use-piyasa';
+import { useTabBosluk } from '@/components/tab-bar';
+import { useSekmeBasi } from '@/hooks/use-sekme-basi';
+import { useDikeyKaydirma } from '@/hooks/use-swipe-lock';
+import { colors, karanlik, radius, spacing } from '@/theme';
 
-const FILTERS: ('Favoriler' | 'Tümü' | MarketGroup)[] = ['Favoriler', 'Tümü', 'Hisse', 'Emtia', 'Döviz'];
-const favStore = new Set(['Gram altın', 'THYAO', 'USD']); // ekranlar arası hatırlansın
+// Piyasa sekmesi (FR-041, FR-048): gerçek fiyatlar /api/v1/piyasa/fiyatlar'dan gelir.
+// Düzen: Dribbble "Crypto Market Intelligence" (Keitoto) — sekmeler, öne çıkanlar, en çok yükselenler, liste.
+type Sekme = 'genel' | 'kategoriler' | 'favoriler';
+const FILTRE: { kod: string; ad: string; uye: (f: Fiyat) => boolean }[] = [
+  { kod: 'tumu', ad: t('Tümü'), uye: (f) => f.tur !== 'index' },
+  { kod: 'hisse', ad: t('Hisse'), uye: (f) => f.tur === 'stock' },
+  { kod: 'emtia', ad: t('Altın ve emtia'), uye: (f) => ['gold', 'silver', 'commodity'].includes(f.tur) },
+  { kod: 'doviz', ad: t('Döviz'), uye: (f) => f.tur === 'fx' },
+  { kod: 'kripto', ad: t('Kripto'), uye: (f) => f.tur === 'crypto' },
+  { kod: 'endeks', ad: t('Endeks'), uye: (f) => f.tur === 'index' },
+];
+const AYLAR = [t('Ocak'), t('Şubat'), t('Mart'), t('Nisan'), t('Mayıs'), t('Haziran'), t('Temmuz'), t('Ağustos'), t('Eylül'), t('Ekim'), t('Kasım'), t('Aralık')];
+const gunYaz = (g: string) => {
+  const d = new Date(g);
+  return `${d.getDate()} ${AYLAR[d.getMonth()]}`;
+};
+const renk = (v: number | null | undefined) => (v == null || v === 0 ? colors.text.secondary : v > 0 ? colors.positive.text : colors.negative.text);
+const yukari = (s: string) => s.toLocaleLowerCase(YEREL);
+// Ana sekmelerin ortak dili (Simülatör ile aynı): tam siyah zemin, üstten indigo ışık, ince kenarlı koyu kartlar
+const VURGU = karanlik ? '#818CF8' : '#4F46E5';
+const KART = karanlik ? '#0C0C0E' : colors.background.card;
+const KENAR = karanlik ? 'rgba(129,140,248,0.12)' : 'transparent';
+const ince = (a: number) => (karanlik ? `rgba(129,140,248,${a})` : `rgba(79,70,229,${a})`);
+const hexA = (h: string, a: number) => {
+  const n = parseInt(h.replace('#', '').slice(0, 6), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+};
 
-const num = (v: number, d = 2) => v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
-const priceText = (p: number, unit: string) => (unit === '₺' ? `₺${num(p)}` : `${num(p, 1)} ${unit}`);
-const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}%${num(Math.abs(v), 1)}`;
+export default function PiyasaScreen() {
+  const altBosluk = useTabBosluk(); // alt sekme çubuğunun altında içerik kalmasın
+  const dikey = useDikeyKaydirma(); // dikey kaydırırken yana sekme geçişi kilitli
+  const sekmeBasi = useSekmeBasi(); // alttaki çubuktan basınca sayfa en baştan açılır
+  const { liste, yukleniyor, hata } = usePiyasa();
+  const fav = useFavoriler();
+  const fotolar = useKategoriFotolari();
+  const [sekme, setSekme] = useState<Sekme>('genel');
+  const [aramaAcik, setAramaAcik] = useState(false);
+  const [arama, setArama] = useState('');
+  const [yukselen, setYukselen] = useState(true);
+  const [donem, setDonem] = useState<Donem>('1g');
+  const [filtre, setFiltre] = useState('tumu');
+  const [makro, setMakro] = useState<Gosterge[] | null>(null);
+  const [en, setEn] = useState(0);
 
-// Haber puanı → kelime ve renk
-function sentiment(score: number) {
-  if (score >= 0.15) return { label: 'Olumlu', color: colors.positive.text, bg: colors.positive.background };
-  if (score <= -0.15) return { label: 'Olumsuz', color: colors.negative.text, bg: colors.negative.background };
-  return { label: 'Nötr', color: colors.text.secondary, bg: 'rgba(30,41,59,0.06)' };
-}
-// Genel hava: haber puanlarının ortalaması
-function mood(avg: number) {
-  if (avg >= 0.25) return 'İyimser';
-  if (avg >= 0.05) return 'Temkinli iyimser';
-  if (avg > -0.05) return 'Kararsız';
-  if (avg > -0.25) return 'Temkinli';
-  return 'Kötümser';
-}
-const nameOf = (key: string) => mockMarket.find((m) => m.key === key)?.name ?? key;
-
-export default function MarketScreen() {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Favoriler');
-  const [favs, setFavs] = useState<Set<string>>(new Set(favStore));
-  const [openNews, setOpenNews] = useState<string | null>(null);
-  const [hero, setHero] = useState({ w: 0, h: 0 });
-  const gid = 'pm' + useId().replace(/:/g, '');
-
-  const toggleFav = (k: string) => {
-    favStore.has(k) ? favStore.delete(k) : favStore.add(k);
-    setFavs(new Set(favStore));
-  };
-
-  const list = mockMarket.filter((m) =>
-    filter === 'Favoriler' ? favs.has(m.key) : filter === 'Tümü' ? true : m.group === filter,
+  useFocusEffect(
+    useCallback(() => {
+      piyasaYenile();
+      kategoriFotolariYenile();
+      piyasaApi.ozet().then((o) => setMakro(o.makro), () => setMakro(null));
+    }, []),
   );
 
-  const avg = mockNews.reduce((s, n) => s + n.score, 0) / mockNews.length;
-  const headline = ['XU100', 'Gram altın', 'USD'].map((k) => mockMarket.find((m) => m.key === k)!);
-  const stale = mockDataSources.some((d) => d.status === 'stale');
-  const pricesUpdated = mockDataSources[0].updated;
+  const fiyatli = useMemo(() => liste.filter((f) => f.fiyat != null), [liste]);
+  const sonGun = useMemo(() => fiyatli.map((f) => f.gun).filter(Boolean).sort().pop() ?? null, [fiyatli]);
+  const kategoriler = useMemo(
+    () =>
+      KATEGORILER.map((k) => {
+        const uyeler = fiyatli.filter(k.uye);
+        return { k, uyeler, ort: ortalama(uyeler, (f) => degisim(f, donem)) };
+      }).filter((x) => x.uyeler.length > 0),
+    [fiyatli, donem],
+  );
+  const siralama = useMemo(
+    () =>
+      fiyatli
+        .filter((f) => f.tur !== 'index' && degisim(f, donem) != null)
+        .sort((a, b) => (yukselen ? 1 : -1) * ((degisim(b, donem) ?? 0) - (degisim(a, donem) ?? 0)))
+        .slice(0, 5),
+    [fiyatli, donem, yukselen],
+  );
+  const filtreli = useMemo(() => {
+    const f = FILTRE.find((x) => x.kod === filtre)!;
+    return liste.filter(f.uye);
+  }, [liste, filtre]);
+  const bulunan = useMemo(() => {
+    const q = yukari(arama.trim());
+    if (!q) return [];
+    return liste.filter((f) => yukari(f.sembol).includes(q) || yukari(f.ad).includes(q) || yukari(kisaAd(f)).includes(q));
+  }, [liste, arama]);
+  const favListe = useMemo(() => fav.map((s) => liste.find((f) => f.sembol === s)).filter((f): f is Fiyat => !!f), [fav, liste]);
+
+  const favDegistir = (f: Fiyat) => {
+    const var_ = fav.includes(f.sembol);
+    Uyari.alert(kisaAd(f), var_ ? t('Favorilerinden çıkarılsın mı?') : 'Favorilerine eklensin mi?', [
+      { text: t('Vazgeç'), style: 'cancel' },
+      { text: var_ ? t('Çıkar') : t('Ekle'), style: var_ ? 'destructive' : 'default', onPress: () => favoriler.degistir(f.sembol) },
+    ]);
+  };
+  const ac = (f: Fiyat) => router.push({ pathname: '/varlik/[name]', params: { name: f.sembol } });
+
+  const Satir = ({ f, son }: { f: Fiyat; son?: boolean }) => {
+    const d = degisim(f, donem);
+    return (
+      <Pressable style={[styles.satir, son && { borderBottomWidth: 0 }]} onPress={() => ac(f)} onLongPress={() => favDegistir(f)}>
+        <AssetLogo name={f.sembol} size={38} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={styles.row}>
+            <Text style={styles.ad} numberOfLines={1}>
+              {kisaAd(f)}
+            </Text>
+            {fav.includes(f.sembol) && <Ikon name="star" size={12} color="#F5B83D" weight="fill" />}
+          </View>
+          <Text style={styles.alt} numberOfLines={1}>
+            {altAd(f)}
+          </Text>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={styles.fiyat}>{fiyatYaz(f)}</Text>
+          <View style={styles.row}>
+            {d != null && d !== 0 && <Ikon name={d > 0 ? 'trending-up' : 'trending-down'} size={12} color={renk(d)} />}
+            <Text style={[styles.yuzde, { color: renk(d) }]}>{yuzdeYaz(d)}</Text>
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
+  const KategoriKarti = ({ k, uyeler, ort }: { k: Kategori; uyeler: Fiyat[]; ort: number | null }) => {
+    const ilk = [...uyeler].sort((a, b) => (degisim(b, donem) ?? -1e9) - (degisim(a, donem) ?? -1e9)).slice(0, 2);
+    return (
+      <Pressable
+        style={[styles.oneKart, { borderColor: hexA(k.renk, karanlik ? 0.22 : 0.3) }]}
+        onPress={() => router.push({ pathname: '/piyasa/kategori/[kod]', params: { kod: k.kod } })}
+      >
+        <Svg width={220} height={220} style={{ position: 'absolute', top: -90, right: -90 }} pointerEvents="none">
+          <Defs>
+            <RadialGradient id={`pk${k.kod}`} cx="50%" cy="50%" rx="50%" ry="50%">
+              <Stop offset="0" stopColor={k.renk} stopOpacity={karanlik ? 0.3 : 0.15} />
+              <Stop offset="1" stopColor={k.renk} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width={220} height={220} fill={`url(#pk${k.kod})`} />
+        </Svg>
+        <View style={[styles.oneUst, { backgroundColor: hexA(k.renk, 0.12) }]}>
+          {fotolar.has(k.kod) ? (
+            <Image source={{ uri: kategoriFotoAdresi(k.kod, fotolar.get(k.kod)) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <Ikon name={k.ikon} size={38} color={k.renk} weight="duotone" />
+          )}
+          <View style={[styles.ortHap, { backgroundColor: ort != null && ort < 0 ? colors.negative.background : colors.positive.background }]}>
+            <Text style={[styles.ortText, { color: renk(ort) }]}>{yuzdeYaz(ort)}</Text>
+          </View>
+        </View>
+        <View style={{ padding: spacing.sm, gap: 4 }}>
+          <Text style={styles.oneAd} numberOfLines={1}>
+            {k.ad}
+          </Text>
+          {ilk.map((f) => (
+            <View key={f.sembol} style={styles.rowBetween}>
+              <Text style={styles.oneUye} numberOfLines={1}>
+                {kisaAd(f)}
+              </Text>
+              <Text style={[styles.oneUye, { color: renk(degisim(f, donem)) }]}>{yuzdeYaz(degisim(f, donem))}</Text>
+            </View>
+          ))}
+        </View>
+      </Pressable>
+    );
+  };
+
+  const KategoriSatiri = ({ k, uyeler, ort, son }: { k: Kategori; uyeler: Fiyat[]; ort: number | null; son: boolean }) => {
+    const ilk = [...uyeler].sort((a, b) => (degisim(b, donem) ?? -1e9) - (degisim(a, donem) ?? -1e9)).slice(0, 2);
+    return (
+      <Pressable
+        style={[styles.satir, son && { borderBottomWidth: 0 }]}
+        onPress={() => router.push({ pathname: '/piyasa/kategori/[kod]', params: { kod: k.kod } })}
+      >
+        <View style={[styles.katIkon, { backgroundColor: k.renk + '26' }]}>
+          {fotolar.has(k.kod) ? (
+            <Image source={{ uri: kategoriFotoAdresi(k.kod, fotolar.get(k.kod)) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+          ) : (
+            <Ikon name={k.ikon} size={24} color={k.renk} weight="duotone" />
+          )}
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.ad}>{k.ad}</Text>
+          {ilk.map((f) => (
+            <View key={f.sembol} style={[styles.row, { gap: spacing.xs }]}>
+              <Text style={[styles.alt, { width: 82 }]} numberOfLines={1}>
+                {kisaAd(f)}
+              </Text>
+              <Text style={[styles.alt, { color: renk(degisim(f, donem)) }]}>{yuzdeYaz(degisim(f, donem))}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={[styles.ortHap, { position: 'relative', top: 0, right: 0, backgroundColor: ort != null && ort < 0 ? colors.negative.background : colors.positive.background }]}>
+          <Text style={[styles.ortText, { color: renk(ort) }]}>{yuzdeYaz(ort)}</Text>
+        </View>
+      </Pressable>
+    );
+  };
+
+  const DonemSecici = () => (
+    <View style={styles.row}>
+      {(['1g', '1h'] as Donem[]).map((d) => (
+        <Pressable key={d} onPress={() => setDonem(d)} hitSlop={6} style={{ paddingHorizontal: 4 }}>
+          <Text style={[styles.donem, donem === d && styles.donemOn]}>{d === '1g' ? t('1 Gün') : t('1 Hafta')}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  const goster = filtreli.slice(0, 8);
+  const tumunuAc = () => router.push({ pathname: '/piyasa/tumu', params: { filtre } });
 
   return (
-    <View style={styles.screen}>
-      <GradientBg />
+    <View style={styles.screen} onLayout={(e) => setEn(e.nativeEvent.layout.width)}>
+      {en > 0 && (
+        <Svg width={en} height={340} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="piyasaIsik" cx="25%" cy="0%" rx="75%" ry="95%">
+              <Stop offset="0" stopColor={VURGU} stopOpacity={karanlik ? 0.32 : 0.14} />
+              <Stop offset="0.6" stopColor={VURGU} stopOpacity={karanlik ? 0.08 : 0.03} />
+              <Stop offset="1" stopColor={VURGU} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width={en} height={340} fill="url(#piyasaIsik)" />
+        </Svg>
+      )}
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          {/* ── ÜST ─────────────────────────────────── */}
+        <ScrollView ref={sekmeBasi} {...dikey} contentContainerStyle={[styles.content, { paddingBottom: altBosluk }]} keyboardShouldPersistTaps="handled">
+          {/* ── Üst ── */}
           <View style={styles.rowBetween}>
             <View>
-              <Text style={styles.date}>8 Kasım 2026, Pazar</Text>
-              <Text style={styles.title}>Piyasa</Text>
+              <Text style={styles.baslik}>{t('Piyasa')}</Text>
+              {sonGun && <Text style={styles.alt}>{t('{a} kapanışı', { a: gunYaz(sonGun) })}</Text>}
             </View>
-            {/* UC-36: veri güncelliği her zaman görünür */}
-            <Pressable style={styles.livePill} onPress={() => router.push('/veri')}>
-              <View style={[styles.liveDot, stale && { backgroundColor: colors.warning.text }]} />
-              <Text style={styles.liveText}>{pricesUpdated}</Text>
-              <Ionicons name="chevron-forward" size={12} color={colors.text.secondary} />
+            <Pressable
+              style={styles.yuvarlak}
+              onPress={() => {
+                setAramaAcik((a) => !a);
+                setArama('');
+              }}
+              accessibilityLabel={t('Ara')}
+            >
+              <Ikon name={aramaAcik ? 'close' : 'search'} size={20} color={colors.text.primary} />
             </Pressable>
           </View>
 
-          {/* ── PİYASA HAVASI ───────────────────────── */}
-          <View style={styles.hero} onLayout={(e) => setHero({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-            <Svg width={hero.w} height={hero.h} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-                  <Stop offset="0" stopColor="#0F172A" />
-                  <Stop offset="1" stopColor="#312E81" />
-                </LinearGradient>
-              </Defs>
-              <Rect width={hero.w} height={hero.h} rx={20} fill={`url(#${gid})`} />
-            </Svg>
-            <Text style={styles.heroOver}>BUGÜN PİYASA HAVASI</Text>
-            <Text style={styles.heroMood}>{mood(avg)}</Text>
-            {/* −1 … +1 göstergesi */}
-            <View>
-              <View style={styles.gauge}>
-                <View style={[styles.gaugeMark, { left: `${((avg + 1) / 2) * 100}%` }]} />
-              </View>
-              <View style={styles.rowBetween}>
-                <Text style={styles.heroSmall}>Olumsuz</Text>
-                <Text style={styles.heroSmall}>Son 24 saatte {mockNews.length} haber</Text>
-                <Text style={styles.heroSmall}>Olumlu</Text>
-              </View>
+          {aramaAcik && (
+            <View style={styles.arama}>
+              <Ikon name="search" size={18} color={colors.text.secondary} />
+              <TextInput
+                value={arama}
+                onChangeText={setArama}
+                placeholder={t('Hisse, altın, döviz ara')}
+                placeholderTextColor={colors.text.secondary}
+                style={styles.aramaGiris}
+                autoFocus
+                autoCorrect={false}
+              />
             </View>
-            <View style={styles.heroTiles}>
-              {headline.map((m) => (
-                <View key={m.key} style={styles.heroTile}>
-                  <Text style={styles.heroSmall}>{m.name}</Text>
-                  <Text style={styles.heroPrice}>{m.unit === '₺' ? `₺${num(m.price)}` : num(m.price, 0)}</Text>
-                  <Text style={[styles.heroChange, { color: m.changePct >= 0 ? '#6EE7B7' : '#FCA5A5' }]}>{signed(m.changePct)}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
+          )}
 
-          {/* ── FİYATLAR ────────────────────────────── */}
-          <View style={styles.glass}>
-            <Text style={styles.cardHeading}>Fiyatlar</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-              {FILTERS.map((f) => (
-                <Pressable key={f} style={[styles.chip, filter === f && styles.chipActive]} onPress={() => setFilter(f)}>
-                  {f === 'Favoriler' && <Ionicons name="star" size={12} color={filter === f ? '#FDE68A' : colors.warning.text} />}
-                  <Text style={[styles.chipText, filter === f && styles.chipTextActive]}>{f}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            {list.length === 0 && <Text style={styles.small}>Henüz favorin yok. Bir varlığın yanındaki ☆ işaretine dokun.</Text>}
-            {list.map((m) => {
-              const up = m.changePct >= 0;
-              const canOpen = m.key in mockAssetInfo;
-              return (
-                <Pressable
-                  key={m.key}
-                  style={styles.priceRow}
-                  onPress={() => canOpen && router.push({ pathname: '/varlik/[name]', params: { name: m.key } })}
-                >
-                  <Pressable onPress={() => toggleFav(m.key)} hitSlop={10}>
-                    <Ionicons name={favs.has(m.key) ? 'star' : 'star-outline'} size={18} color={favs.has(m.key) ? colors.warning.text : colors.text.secondary} />
+          {arama.trim() ? (
+            <View style={styles.kart}>
+              {bulunan.length === 0 ? (
+                <Text style={[styles.alt, { padding: spacing.md, textAlign: 'center' }]}>{t('Sonuç yok')}</Text>
+              ) : (
+                bulunan.map((f, i) => <Satir key={f.sembol} f={f} son={i === bulunan.length - 1} />)
+              )}
+            </View>
+          ) : (
+            <>
+              {/* ── Sekmeler ── */}
+              <View style={styles.sekmeler}>
+                {(
+                  [
+                    ['genel', t('Genel')],
+                    ['kategoriler', t('Kategoriler')],
+                    ['favoriler', t('Favoriler')],
+                  ] as [Sekme, string][]
+                ).map(([k, ad]) => (
+                  <Pressable key={k} style={[styles.sekme, sekme === k && styles.sekmeOn]} onPress={() => setSekme(k)}>
+                    <Text style={[styles.sekmeText, sekme === k && styles.sekmeTextOn]}>{ad}</Text>
                   </Pressable>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.bodyMedium}>{m.name}</Text>
-                    <Text style={styles.small}>{m.group}</Text>
-                  </View>
-                  <Sparkline values={m.spark} color={up ? colors.positive.text : colors.negative.icon} />
-                  <View style={{ alignItems: 'flex-end', minWidth: 84 }}>
-                    <Text style={styles.price}>{priceText(m.price, m.unit)}</Text>
-                    <View style={[styles.changePill, { backgroundColor: up ? colors.positive.background : colors.negative.background }]}>
-                      <Text style={[styles.changeText, { color: up ? colors.positive.text : colors.negative.text }]}>{signed(m.changePct)}</Text>
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
-            <Text style={styles.small}>Çizgiler son 30 günü gösterir.</Text>
-          </View>
+                ))}
+              </View>
 
-          {/* ── HABERLER (BERTurk) ──────────────────── */}
-          <View style={styles.glass}>
-            <View style={styles.row}>
-              <Ionicons name="newspaper" size={18} color={colors.accent.default} />
-              <Text style={styles.cardHeading}>Haberler ne diyor?</Text>
-            </View>
-            <Text style={styles.small}>Yapay zekâ (BERTurk) her haberi okuyup olumlu ya da olumsuz diye puanlar. Haber ajanı bu puanları kullanır.</Text>
-            {mockNews.map((n) => {
-              const s = sentiment(n.score);
-              const open = openNews === n.id;
-              return (
-                <Pressable key={n.id} style={styles.newsRow} onPress={() => setOpenNews(open ? null : n.id)}>
-                  <View style={styles.rowBetween}>
-                    <View style={[styles.sentPill, { backgroundColor: s.bg }]}>
-                      <Text style={[styles.sentText, { color: s.color }]}>
-                        {s.label} {n.score > 0 ? '+' : n.score < 0 ? '−' : ''}
-                        {num(Math.abs(n.score), 2)}
-                      </Text>
-                    </View>
-                    <Text style={styles.small}>
-                      {n.source} · {n.time}
-                    </Text>
+              {yukleniyor && liste.length === 0 && <ActivityIndicator color={colors.text.primary} style={{ marginTop: spacing.xl }} />}
+              {hata && liste.length === 0 && (
+                <Pressable style={[styles.kart, { padding: spacing.md, alignItems: 'center', gap: 6 }]} onPress={() => piyasaYenile(true)}>
+                  <Text style={styles.ad}>{t('Fiyatlar yüklenemedi')}</Text>
+                  <Text style={styles.alt}>{t('Tekrar denemek için dokun')}</Text>
+                </Pressable>
+              )}
+
+              {sekme === 'genel' && liste.length > 0 && (
+                <>
+                  <Text style={styles.bolum}>{t('Öne çıkanlar')}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }} style={{ marginHorizontal: -spacing.lg }}>
+                    <View style={{ width: spacing.lg - spacing.sm }} />
+                    {kategoriler.slice(0, 6).map((x) => (
+                      <KategoriKarti key={x.k.kod} {...x} />
+                    ))}
+                    <View style={{ width: spacing.lg - spacing.sm }} />
+                  </ScrollView>
+
+                  <View style={[styles.rowBetween, { marginTop: spacing.sm }]}>
+                    <Pressable style={styles.row} onPress={() => setYukselen((y) => !y)} hitSlop={6}>
+                      <Text style={styles.bolumVurgu}>{yukselen ? t('En çok yükselenler') : t('En çok düşenler')}</Text>
+                      <Ikon name="chevron-down" size={16} color={VURGU} />
+                    </Pressable>
+                    <DonemSecici />
                   </View>
-                  <Text style={styles.newsTitle}>{n.title}</Text>
-                  <View style={styles.tags}>
-                    {n.assets.map((a) => (
-                      <View key={a} style={styles.tag}>
-                        <Text style={styles.tagText}>{nameOf(a)}</Text>
-                      </View>
+                  <View style={styles.kart}>
+                    {siralama.map((f, i) => (
+                      <Satir key={f.sembol} f={f} son={i === siralama.length - 1} />
                     ))}
                   </View>
-                  {open && (
-                    <View style={styles.newsMore}>
-                      <Text style={styles.body}>{n.summary}</Text>
-                      <View style={styles.row}>
-                        <Ionicons name="sparkles" size={14} color={colors.accent.default} />
-                        <Text style={[styles.small, { flex: 1, color: colors.accent.default }]}>
-                          Haber ajanı bunu {n.assets.map(nameOf).join(' ve ')} için {s.label.toLocaleLowerCase('tr-TR')} bir sinyal olarak kullandı.
-                        </Text>
-                      </View>
+
+                  <View style={[styles.rowBetween, { marginTop: spacing.sm }]}>
+                    <Text style={styles.bolum}>{t('Tüm piyasa')}</Text>
+                    <Pressable onPress={tumunuAc} hitSlop={8}>
+                      <Text style={styles.dahaText}>{t('Tümü')}</Text>
+                    </Pressable>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
+                    {FILTRE.map((x) => (
+                      <Pressable
+                        key={x.kod}
+                        style={[styles.cip, filtre === x.kod && styles.cipOn]}
+                        onPress={() => setFiltre(x.kod)}
+                      >
+                        <Text style={[styles.cipText, filtre === x.kod && styles.cipTextOn]}>{x.ad}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                  <View style={styles.kart}>
+                    {goster.map((f, i) => (
+                      <Satir key={f.sembol} f={f} son={i === goster.length - 1} />
+                    ))}
+                  </View>
+                  {filtreli.length > goster.length && (
+                    <Pressable style={styles.tumuBtn} onPress={tumunuAc}>
+                      <Text style={styles.tumuText}>{t('Tümünü göster ({a})', { a: filtreli.length })}</Text>
+                      <Ikon name="chevron-forward" size={16} color={VURGU} />
+                    </Pressable>
+                  )}
+                </>
+              )}
+
+              {sekme === 'kategoriler' && liste.length > 0 && (
+                <>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.bolum}>{t('Kategoriler')}</Text>
+                    <DonemSecici />
+                  </View>
+                  <View style={styles.kart}>
+                    {kategoriler.map((x, i) => (
+                      <KategoriSatiri key={x.k.kod} {...x} son={i === kategoriler.length - 1} />
+                    ))}
+                  </View>
+                </>
+              )}
+
+              {sekme === 'favoriler' && liste.length > 0 && (
+                <>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.bolum}>{t('Favorilerin')}</Text>
+                    <DonemSecici />
+                  </View>
+                  {favListe.length === 0 ? (
+                    <View style={[styles.kart, { padding: spacing.lg, alignItems: 'center', gap: 6 }]}>
+                      <Ikon name="star-outline" size={28} color={colors.text.secondary} />
+                      <Text style={styles.ad}>{t('Henüz favorin yok')}</Text>
+                      <Text style={[styles.alt, { textAlign: 'center' }]}>{t('Bir varlığın üstüne basılı tutarak ekleyebilirsin.')}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.kart}>
+                      {favListe.map((f, i) => (
+                        <Satir key={f.sembol} f={f} son={i === favListe.length - 1} />
+                      ))}
                     </View>
                   )}
-                </Pressable>
-              );
-            })}
-          </View>
+                  <Text style={[styles.alt, { textAlign: 'center' }]}>{t('Eklemek ya da çıkarmak için basılı tut.')}</Text>
+                </>
+              )}
 
-          {/* ── EKONOMİK TAKVİM (UC-35) ─────────────── */}
-          <View style={styles.glass}>
-            <View style={styles.row}>
-              <Ionicons name="calendar" size={18} color={colors.accent.default} />
-              <Text style={styles.cardHeading}>Bu hafta neler var?</Text>
-            </View>
-            <Text style={styles.small}>Piyasayı oynatabilecek açıklamalar. ● sayısı önem derecesi.</Text>
-            {mockCalendar.map((c) => (
-              <View key={c.title} style={styles.calRow}>
-                <View style={styles.calWhen}>
-                  <Text style={styles.calDay}>{c.day}</Text>
-                  <Text style={styles.small}>{c.time}</Text>
-                </View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <View style={styles.row}>
-                    <Text style={styles.bodyMedium}>
-                      {c.flag} {c.title}
-                    </Text>
-                  </View>
-                  <View style={styles.row}>
-                    {[1, 2, 3].map((i) => (
-                      <View key={i} style={[styles.impDot, i <= c.importance && styles.impOn]} />
+              {/* ── Ekonomi ── */}
+              {makro && makro.length > 0 && (
+                <>
+                  <Text style={[styles.bolum, { marginTop: spacing.sm }]}>{t('Ekonomi')}</Text>
+                  <View style={styles.makroSira}>
+                    {makro.map((m) => (
+                      <View key={m.ad} style={styles.makro}>
+                        <Text style={styles.alt} numberOfLines={1}>
+                          {m.ad}
+                        </Text>
+                        <Text style={styles.makroDeger}>
+                          {m.deger == null
+                            ? '—'
+                            : m.birim === '₺'
+                              ? `₺${m.deger.toLocaleString(YEREL, { maximumFractionDigits: 2 })}`
+                              : `%${m.deger.toLocaleString(YEREL, { maximumFractionDigits: 1 })}`}
+                        </Text>
+                        <Text style={[styles.alt, { fontSize: 11 }]}>{m.not_}</Text>
+                      </View>
                     ))}
-                    <Text style={[styles.small, { marginLeft: 6 }]}>
-                      Önceki {c.prev} · Beklenti {c.expected}
-                    </Text>
                   </View>
-                </View>
-                {c.actual ? (
-                  <View style={styles.actualPill}>
-                    <Text style={styles.small}>Açıklanan</Text>
-                    <Text style={styles.actualText}>{c.actual}</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.small}>bekleniyor</Text>
-                )}
-              </View>
-            ))}
-          </View>
+                </>
+              )}
 
-          {/* ── MAKRO GÖSTERGELER ───────────────────── */}
-          <View style={styles.macroRow}>
-            {mockMacroIndicators.map((m) => (
-              <View key={m.label} style={styles.macroTile}>
-                <Ionicons
-                  name={m.trend === 'up' ? 'trending-up' : m.trend === 'down' ? 'trending-down' : 'remove'}
-                  size={16}
-                  color={colors.accent.default}
-                />
-                <Text style={styles.macroVal}>{m.value}</Text>
-                <Text style={styles.macroLabel}>{m.label}</Text>
-                <Text style={styles.small}>{m.note}</Text>
-              </View>
-            ))}
-          </View>
-
-          <Pressable style={styles.sourcesLink} onPress={() => router.push('/veri')}>
-            <Ionicons name="server-outline" size={14} color={colors.accent.default} />
-            <Text style={styles.link}>Veriler nereden geliyor, ne zaman güncellendi?</Text>
-          </Pressable>
-          <Text style={styles.footer}>Fiyatlar gecikmeli olabilir. Bu uygulama bir simülatördür; yatırım tavsiyesi değildir.</Text>
+              <Pressable style={styles.kaynak} onPress={() => router.push('/veri')}>
+                <Text style={styles.dahaText}>Veriler nereden geliyor?</Text>
+              </Pressable>
+              <Text style={[styles.alt, { textAlign: 'center', fontSize: 11 }]}>{t('Fiyatlar günlük kapanıştır. Yatırım tavsiyesi değildir.')}</Text>
+            </>
+          )}
         </ScrollView>
       </SafeAreaView>
     </View>
@@ -265,77 +438,51 @@ export default function MarketScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background.screen },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: 120 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  content: { padding: spacing.lg, gap: spacing.sm + 2, paddingBottom: 120 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
 
-  date: { ...typography.caption, color: colors.text.secondary },
-  title: { fontSize: 30, fontWeight: '700', color: colors.text.primary },
-  livePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.edge,
-    borderRadius: radius.full,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981' },
-  liveText: { fontSize: 12, fontWeight: '600', color: colors.text.primary },
+  baslik: { fontSize: 32, fontWeight: '800', color: colors.text.primary, letterSpacing: -0.8 },
+  yuvarlak: { width: 42, height: 42, borderRadius: 21, backgroundColor: karanlik ? 'rgba(255,255,255,0.08)' : colors.background.card, alignItems: 'center', justifyContent: 'center' },
+  arama: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, backgroundColor: KART, borderWidth: 1, borderColor: ince(0.25), borderRadius: radius.full, paddingHorizontal: spacing.md, height: 48 },
+  aramaGiris: { flex: 1, fontSize: 15, color: colors.text.primary },
 
-  hero: { borderRadius: 20, padding: spacing.md + 2, gap: spacing.sm, overflow: 'hidden', backgroundColor: '#1E1B4B' },
-  heroOver: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, color: 'rgba(255,255,255,0.6)' },
-  heroMood: { fontSize: 26, fontWeight: '700', color: '#FFFFFF' },
-  gauge: { height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.12)', marginVertical: 6 },
-  gaugeMark: { position: 'absolute', top: -4, width: 16, height: 16, marginLeft: -8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 3, borderColor: '#818CF8' },
-  heroSmall: { fontSize: 11, color: 'rgba(255,255,255,0.6)' },
-  heroTiles: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.xs },
-  heroTile: { flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 12, padding: spacing.sm, gap: 2 },
-  heroPrice: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
-  heroChange: { fontSize: 12, fontWeight: '700' },
+  sekmeler: { flexDirection: 'row', backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: radius.full, padding: 4 },
+  sekme: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: radius.full },
+  sekmeOn: { backgroundColor: karanlik ? ince(0.18) : colors.text.primary, borderWidth: 1, borderColor: karanlik ? ince(0.35) : 'transparent' },
+  sekmeTextOn: { color: karanlik ? '#E0E7FF' : colors.background.screen },
+  sekmeText: { fontSize: 14, fontWeight: '600', color: colors.text.secondary },
 
-  glass: { backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.md, gap: spacing.sm },
-  cardHeading: { ...typography.bodyMedium, fontSize: 17, color: colors.text.primary },
-  chipsRow: { gap: spacing.xs },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.edge, backgroundColor: '#FFFFFF', borderRadius: radius.full, paddingHorizontal: spacing.md, paddingVertical: 7 },
-  chipActive: { backgroundColor: colors.primary.pressed, borderColor: colors.primary.pressed },
-  chipText: { ...typography.caption, fontWeight: '600', color: colors.text.primary },
-  chipTextActive: { color: colors.text.inverse },
+  bolum: { fontSize: 17, fontWeight: '700', color: colors.text.primary, marginTop: spacing.xs },
+  bolumVurgu: { fontSize: 17, fontWeight: '700', color: VURGU },
+  donem: { fontSize: 13, fontWeight: '600', color: colors.text.secondary },
+  donemOn: { color: VURGU },
 
-  priceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  price: { fontSize: 15, fontWeight: '700', color: colors.text.primary, fontVariant: ['tabular-nums'] },
-  changePill: { borderRadius: radius.full, paddingHorizontal: 7, paddingVertical: 2, marginTop: 2 },
-  changeText: { fontSize: 11, fontWeight: '700' },
+  oneKart: { width: 156, backgroundColor: KART, borderWidth: 1, borderRadius: 22, overflow: 'hidden' },
+  oneUst: { height: 96, margin: 6, marginBottom: 0, borderRadius: 16, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  ortHap: { position: 'absolute', top: 8, right: 8, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  ortText: { fontSize: 11, fontWeight: '700' },
+  oneAd: { fontSize: 14, fontWeight: '700', color: colors.text.primary },
+  oneUye: { fontSize: 12, fontWeight: '600', color: colors.text.secondary },
 
-  newsRow: { gap: 6, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  sentPill: { borderRadius: radius.full, paddingHorizontal: 8, paddingVertical: 3 },
-  sentText: { fontSize: 11, fontWeight: '700' },
-  newsTitle: { ...typography.bodyMedium, color: colors.text.primary },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  tag: { backgroundColor: colors.accent.light, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  tagText: { fontSize: 11, fontWeight: '600', color: colors.accent.default },
-  newsMore: { backgroundColor: colors.background.card, borderRadius: radius.md, padding: spacing.sm, gap: 6 },
+  kart: { backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: 22, paddingHorizontal: spacing.md },
+  satir: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm + 2, borderBottomWidth: 1, borderBottomColor: karanlik ? 'rgba(255,255,255,0.06)' : colors.line },
+  ad: { fontSize: 15, fontWeight: '600', color: colors.text.primary, flexShrink: 1 },
+  alt: { fontSize: 12, color: colors.text.secondary },
+  fiyat: { fontSize: 15, fontWeight: '600', color: colors.text.primary, fontVariant: ['tabular-nums'] },
+  yuzde: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  katIkon: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 
-  calRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: spacing.sm },
-  calWhen: { width: 66 },
-  calDay: { fontSize: 13, fontWeight: '700', color: colors.text.primary },
-  impDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(30,41,59,0.12)' },
-  impOn: { backgroundColor: colors.warning.text },
-  actualPill: { alignItems: 'flex-end' },
-  actualText: { fontSize: 14, fontWeight: '800', color: colors.accent.default },
+  cip: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: radius.full, backgroundColor: KART, borderWidth: 1, borderColor: KENAR },
+  cipOn: { backgroundColor: VURGU, borderColor: VURGU },
+  cipTextOn: { color: karanlik ? '#0B0D2A' : '#FFFFFF' },
+  cipText: { fontSize: 13, fontWeight: '600', color: colors.text.secondary },
+  tumuBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: ince(0.08), borderWidth: 1, borderColor: ince(0.25), borderRadius: radius.full, paddingVertical: spacing.sm + 2 },
+  tumuText: { fontSize: 14, fontWeight: '700', color: VURGU },
+  dahaText: { fontSize: 13, fontWeight: '700', color: VURGU },
 
-  macroRow: { flexDirection: 'row', gap: spacing.xs },
-  macroTile: { flex: 1, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: spacing.sm + 2, gap: 2 },
-  macroVal: { fontSize: 18, fontWeight: '700', color: colors.text.primary, marginTop: 4 },
-  macroLabel: { fontSize: 12, fontWeight: '600', color: colors.text.primary },
-
-  sourcesLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center' },
-  link: { ...typography.caption, fontWeight: '700', color: colors.accent.default },
-  footer: { ...typography.caption, color: colors.text.secondary, textAlign: 'center' },
-
-  body: { ...typography.body, color: colors.text.primary },
-  bodyMedium: { ...typography.bodyMedium, color: colors.text.primary },
-  small: { fontSize: 11, color: colors.text.secondary },
+  makroSira: { flexDirection: 'row', gap: spacing.xs },
+  makro: { flex: 1, backgroundColor: KART, borderWidth: 1, borderColor: KENAR, borderRadius: 18, padding: spacing.sm + 2, gap: 2 },
+  makroDeger: { fontSize: 17, fontWeight: '700', color: colors.text.primary },
+  kaynak: { alignSelf: 'center', marginTop: spacing.sm },
 });

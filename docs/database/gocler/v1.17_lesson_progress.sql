@@ -1,0 +1,1 @@
+-- KULLANILMIYOR: lesson_progress tablosu ilk şemadan beri var (lesson_code). Bu dosya silinebilir.

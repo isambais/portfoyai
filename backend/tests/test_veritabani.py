@@ -14,10 +14,12 @@ def test_health_gercek_veritabani(db_var):
     assert r.status_code == 200 and r.json()['veritabani'] == 'bağlı'
 
 
-def test_sema_47_tablo(db_var):
+def test_sema_60_tablo(db_var):
     n = sorgu("SELECT count(*) FROM information_schema.tables "
               "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
-    assert n == 47, f'{n} tablo var, schema.sql 47 tablo tanımlıyor'
+    assert n == 60, (f'{n} tablo var, schema.sql 60 tablo tanımlıyor (v1.2: orders, v1.4: virtual_cards, v1.9: goal_movements, '
+                     'v1.12: whatif_trials, v1.13: simulation_runs, v1.14: dividends, v1.15: recurring_orders, conditional_orders, '
+                     'dividend_payments, v1.16: gifts, v1.17: tracked_accounts, v1.18: user_avatars, v1.19: user_privacy)')
 
 
 def test_kural_agirlik_siniri(db_var):

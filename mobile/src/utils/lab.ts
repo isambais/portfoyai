@@ -1,3 +1,4 @@
+import { t as tx, YEREL } from '@/i18n';
 // UC-32 · FR-081–083: Ajan laboratuvarı.
 // Her deney 5 seed ile (5 kez sıfırdan) eğitilmiş gibi düşünülür. Seed sonuçları sahte (mock),
 // ama ortalama, standart sapma ve p-değeri bu 5 sayıdan GERÇEKTEN hesaplanır.
@@ -6,16 +7,16 @@ export type PeriodKey = 'test' | 'kriz2018' | 'kur2021';
 export type MetricKey = 'ret' | 'sharpe' | 'sortino' | 'dd';
 
 export const PERIODS: { key: PeriodKey; label: string; sub: string }[] = [
-  { key: 'test', label: 'Test dönemi', sub: '2024–2026 · model bu yılları hiç görmedi' },
-  { key: 'kriz2018', label: '2018 kur krizi', sub: 'Ağu 2018 – Haz 2019' },
-  { key: 'kur2021', label: '2021 kur şoku', sub: 'Eyl 2021 – Mar 2022' },
+  { key: 'test', label: tx('Test dönemi'), sub: tx('2024–2026 · model bu yılları hiç görmedi') },
+  { key: 'kriz2018', label: tx('2018 kur krizi'), sub: tx('Ağu 2018 – Haz 2019') },
+  { key: 'kur2021', label: tx('2021 kur şoku'), sub: tx('Eyl 2021 – Mar 2022') },
 ];
 
 export const METRICS: { key: MetricKey; label: string; tech: string; higherBetter: boolean; info: string }[] = [
-  { key: 'ret', label: 'Yıllık getiri', tech: 'Getiri', higherBetter: true, info: 'Yılda ortalama yüzde kaç kazandırdı.' },
-  { key: 'sharpe', label: 'Riske göre kazanç', tech: 'Sharpe', higherBetter: true, info: 'Aldığı her birim risk için ne kadar ekstra kazandırdı. 1’in üstü iyi.' },
-  { key: 'sortino', label: 'Düşüş riskine göre', tech: 'Sortino', higherBetter: true, info: 'Sharpe gibi, ama sadece AŞAĞI yönlü oynamayı risk sayar. Yukarı oynama kimseyi üzmez.' },
-  { key: 'dd', label: 'En kötü düşüş', tech: 'Maks. düşüş', higherBetter: true, info: 'Zirveden sonraki en büyük kayıp. Sıfıra yakın olması iyi.' },
+  { key: 'ret', label: tx('Yıllık getiri'), tech: tx('Getiri'), higherBetter: true, info: tx('Yılda ortalama yüzde kaç kazandırdı.') },
+  { key: 'sharpe', label: tx('Riske göre kazanç'), tech: tx('Riske göre'), higherBetter: true, info: tx('Aldığı her birim risk için ne kadar ekstra kazandırdı. 1’in üstü iyi.') },
+  { key: 'sortino', label: tx('Düşüş riskine göre'), tech: tx('Düşüşe göre'), higherBetter: true, info: tx('Riske göre kazanç gibi, ama sadece düşüşleri risk sayar. Yükseliş kimseyi üzmez.') },
+  { key: 'dd', label: tx('En kötü düşüş'), tech: tx('Maks. düşüş'), higherBetter: true, info: tx('Zirveden sonraki en büyük kayıp. Sıfıra yakın olması iyi.') },
 ];
 
 export type Experiment = {
@@ -30,14 +31,14 @@ export type Experiment = {
 };
 
 export const EXPERIMENTS: Experiment[] = [
-  { id: 'full', name: 'Tam model', what: 'Uygulamada kullanılan model', tags: ['PPO', 'KAN', 'SSL'], kind: 'model', base: { ret: 38, sharpe: 1.12, sortino: 0, dd: -9 }, spread: 0.06, crisisGuard: 0.8 },
-  { id: 'sac', name: 'SAC ile eğitilmiş', what: 'PPO yerine SAC ile eğitildi', tags: ['SAC', 'KAN', 'SSL'], kind: 'model', base: { ret: 36, sharpe: 1.03, sortino: 0, dd: -11 }, spread: 0.09, crisisGuard: 0.7 },
-  { id: 'td3', name: 'TD3 ile eğitilmiş', what: 'PPO yerine TD3 ile eğitildi', tags: ['TD3', 'KAN', 'SSL'], kind: 'model', base: { ret: 34, sharpe: 0.96, sortino: 0, dd: -12 }, spread: 0.1, crisisGuard: 0.65 },
-  { id: 'nossl', name: 'Ön eğitimsiz', what: 'Fiyat geçmişini önceden öğrenme (SSL) adımı çıkarıldı', tags: ['PPO', 'KAN', 'SSL yok'], kind: 'model', base: { ret: 31, sharpe: 0.84, sortino: 0, dd: -14 }, spread: 0.08, crisisGuard: 0.55 },
-  { id: 'mlp', name: 'Basit karar katmanı', what: 'KAN yerine klasik MLP kullanıldı', tags: ['PPO', 'MLP', 'SSL'], kind: 'model', base: { ret: 37, sharpe: 1.08, sortino: 0, dd: -10 }, spread: 0.07, crisisGuard: 0.75 },
-  { id: 'esit', name: 'Eşit böl', what: 'Karşılaştırma: parayı eşit böler', tags: ['1/N'], kind: 'baseline', base: { ret: 27, sharpe: 0.55, sortino: 0, dd: -17 }, spread: 0, crisisGuard: 0.35 },
-  { id: 'mark', name: 'Klasik yöntem', what: 'Karşılaştırma: risk dengeleme formülü', tags: ['Markowitz'], kind: 'baseline', base: { ret: 29, sharpe: 0.68, sortino: 0, dd: -14 }, spread: 0, crisisGuard: 0.45 },
-  { id: 'xu', name: 'Sadece borsa', what: 'Karşılaştırma: tüm para BIST 100’de', tags: ['XU100'], kind: 'baseline', base: { ret: 30, sharpe: 0.35, sortino: 0, dd: -26 }, spread: 0, crisisGuard: 0 },
+  { id: 'full', name: tx('Tam model'), what: tx('Uygulamada kullanılan model'), tags: [tx('Yöntem A'), tx('Açıklanabilir'), tx('Ön eğitimli')], kind: 'model', base: { ret: 38, sharpe: 1.12, sortino: 0, dd: -9 }, spread: 0.06, crisisGuard: 0.8 },
+  { id: 'sac', name: tx('B yöntemiyle öğrenmiş'), what: tx('Başka bir deneme-yanılma yöntemiyle öğrendi'), tags: [tx('Yöntem B'), tx('Açıklanabilir'), tx('Ön eğitimli')], kind: 'model', base: { ret: 36, sharpe: 1.03, sortino: 0, dd: -11 }, spread: 0.09, crisisGuard: 0.7 },
+  { id: 'td3', name: tx('C yöntemiyle öğrenmiş'), what: tx('Üçüncü bir deneme-yanılma yöntemiyle öğrendi'), tags: [tx('Yöntem C'), tx('Açıklanabilir'), tx('Ön eğitimli')], kind: 'model', base: { ret: 34, sharpe: 0.96, sortino: 0, dd: -12 }, spread: 0.1, crisisGuard: 0.65 },
+  { id: 'nossl', name: tx('Ön eğitimsiz'), what: tx('Fiyat geçmişini önceden öğrenme adımı çıkarıldı'), tags: [tx('Yöntem A'), tx('Açıklanabilir'), tx('Ön eğitimsiz')], kind: 'model', base: { ret: 31, sharpe: 0.84, sortino: 0, dd: -14 }, spread: 0.08, crisisGuard: 0.55 },
+  { id: 'mlp', name: tx('Basit karar katmanı'), what: tx('Kararını açıklayamayan basit bir katman kullanıldı'), tags: [tx('Yöntem A'), tx('Basit karar'), tx('Ön eğitimli')], kind: 'model', base: { ret: 37, sharpe: 1.08, sortino: 0, dd: -10 }, spread: 0.07, crisisGuard: 0.75 },
+  { id: 'esit', name: tx('Eşit böl'), what: tx('Karşılaştırma: parayı eşit böler'), tags: [tx('Eşit')], kind: 'baseline', base: { ret: 27, sharpe: 0.55, sortino: 0, dd: -17 }, spread: 0, crisisGuard: 0.35 },
+  { id: 'mark', name: tx('Klasik yöntem'), what: tx('Karşılaştırma: risk dengeleme formülü'), tags: [tx('Klasik')], kind: 'baseline', base: { ret: 29, sharpe: 0.68, sortino: 0, dd: -14 }, spread: 0, crisisGuard: 0.45 },
+  { id: 'xu', name: tx('Sadece borsa'), what: tx('Karşılaştırma: tüm para BIST 100’de'), tags: ['BIST 100'], kind: 'baseline', base: { ret: 30, sharpe: 0.35, sortino: 0, dd: -26 }, spread: 0, crisisGuard: 0 },
 ];
 
 // ── İstatistik yardımcıları ─────────────────────────────────────────────
@@ -134,8 +135,8 @@ export type Layer = 'kan' | 'mlp';
 export type Combo = { alg: Alg; layer: Layer; ssl: boolean };
 
 export const FULL_COMBO: Combo = { alg: 'ppo', layer: 'kan', ssl: true };
-export const ALG_LABEL: Record<Alg, string> = { ppo: 'PPO', sac: 'SAC', td3: 'TD3' };
-export const comboTags = (c: Combo) => [ALG_LABEL[c.alg], c.layer.toUpperCase(), c.ssl ? 'SSL' : 'SSL yok'];
+export const ALG_LABEL: Record<Alg, string> = { ppo: tx('Yöntem A'), sac: tx('Yöntem B'), td3: tx('Yöntem C') };
+export const comboTags = (c: Combo) => [ALG_LABEL[c.alg], c.layer === 'kan' ? tx('Açıklanabilir') : tx('Basit karar'), c.ssl ? tx('Ön eğitimli') : tx('Ön eğitimsiz')];
 export const comboKey = (c: Combo) => `${c.alg}-${c.layer}-${c.ssl ? 'ssl' : 'nossl'}`;
 export const isFull = (c: Combo) => comboKey(c) === comboKey(FULL_COMBO);
 
@@ -169,7 +170,7 @@ export function comboExperiment(c: Combo): Experiment {
   const full = EXPERIMENTS[0];
   return {
     id: comboKey(c),
-    name: 'Senin modelin',
+    name: tx('Senin modelin'),
     what: comboTags(c).join(' + '),
     tags: comboTags(c),
     kind: 'model',
@@ -194,25 +195,25 @@ export type WorstMonth = { month: string; ret: number; note: string; alloc: { hi
 
 export const WORST_MONTHS: Record<PeriodKey, WorstMonth[]> = {
   test: [
-    { month: 'Mar 2025', ret: -6.8, note: 'Siyasi belirsizlik, borsa sert düştü', alloc: { hisse: 45, altin: 15, doviz: 10, mevduat: 30 } },
-    { month: 'Ağu 2024', ret: -4.9, note: 'Küresel satış dalgası', alloc: { hisse: 50, altin: 12, doviz: 8, mevduat: 30 } },
-    { month: 'Eki 2025', ret: -3.7, note: 'Faiz beklentisi değişti', alloc: { hisse: 40, altin: 20, doviz: 10, mevduat: 30 } },
-    { month: 'Haz 2024', ret: -2.9, note: 'Altın geri çekildi', alloc: { hisse: 35, altin: 25, doviz: 10, mevduat: 30 } },
-    { month: 'Oca 2026', ret: -2.2, note: 'Yıl başı kâr satışları', alloc: { hisse: 42, altin: 18, doviz: 10, mevduat: 30 } },
+    { month: tx('Mar 2025'), ret: -6.8, note: tx('Siyasi belirsizlik, borsa sert düştü'), alloc: { hisse: 45, altin: 15, doviz: 10, mevduat: 30 } },
+    { month: tx('Ağu 2024'), ret: -4.9, note: tx('Küresel satış dalgası'), alloc: { hisse: 50, altin: 12, doviz: 8, mevduat: 30 } },
+    { month: tx('Eki 2025'), ret: -3.7, note: tx('Faiz beklentisi değişti'), alloc: { hisse: 40, altin: 20, doviz: 10, mevduat: 30 } },
+    { month: tx('Haz 2024'), ret: -2.9, note: tx('Altın geri çekildi'), alloc: { hisse: 35, altin: 25, doviz: 10, mevduat: 30 } },
+    { month: tx('Oca 2026'), ret: -2.2, note: tx('Yıl başı kâr satışları'), alloc: { hisse: 42, altin: 18, doviz: 10, mevduat: 30 } },
   ],
   kriz2018: [
-    { month: 'Ağu 2018', ret: -8.4, note: 'Kur krizi zirvesi', alloc: { hisse: 40, altin: 20, doviz: 15, mevduat: 25 } },
-    { month: 'Eyl 2018', ret: -3.1, note: 'Faiz 6,25 puan artırıldı', alloc: { hisse: 22, altin: 30, doviz: 23, mevduat: 25 } },
-    { month: 'Mar 2019', ret: -2.6, note: 'Seçim öncesi kur dalgalanması', alloc: { hisse: 25, altin: 28, doviz: 22, mevduat: 25 } },
-    { month: 'Eki 2018', ret: -1.4, note: 'Borsa dipte yatay', alloc: { hisse: 20, altin: 32, doviz: 23, mevduat: 25 } },
-    { month: 'May 2019', ret: -1.1, note: 'İkinci kur dalgası', alloc: { hisse: 24, altin: 30, doviz: 21, mevduat: 25 } },
+    { month: tx('Ağu 2018'), ret: -8.4, note: tx('Kur krizi zirvesi'), alloc: { hisse: 40, altin: 20, doviz: 15, mevduat: 25 } },
+    { month: tx('Eyl 2018'), ret: -3.1, note: tx('Faiz 6,25 puan artırıldı'), alloc: { hisse: 22, altin: 30, doviz: 23, mevduat: 25 } },
+    { month: tx('Mar 2019'), ret: -2.6, note: tx('Seçim öncesi kur dalgalanması'), alloc: { hisse: 25, altin: 28, doviz: 22, mevduat: 25 } },
+    { month: tx('Eki 2018'), ret: -1.4, note: tx('Borsa dipte yatay'), alloc: { hisse: 20, altin: 32, doviz: 23, mevduat: 25 } },
+    { month: tx('May 2019'), ret: -1.1, note: tx('İkinci kur dalgası'), alloc: { hisse: 24, altin: 30, doviz: 21, mevduat: 25 } },
   ],
   kur2021: [
-    { month: 'Kas 2021', ret: -5.2, note: 'Faiz indirimiyle kur fırladı', alloc: { hisse: 42, altin: 18, doviz: 10, mevduat: 30 } },
-    { month: 'Ara 2021', ret: -4.6, note: 'Kur şoku ve sert geri dönüş', alloc: { hisse: 30, altin: 25, doviz: 20, mevduat: 25 } },
-    { month: 'Şub 2022', ret: -2.0, note: 'Savaş haberleri', alloc: { hisse: 28, altin: 27, doviz: 20, mevduat: 25 } },
-    { month: 'Eyl 2021', ret: -1.7, note: 'Beklenmedik faiz indirimi', alloc: { hisse: 45, altin: 15, doviz: 10, mevduat: 30 } },
-    { month: 'Oca 2022', ret: -0.9, note: 'KKM sonrası belirsizlik', alloc: { hisse: 32, altin: 24, doviz: 19, mevduat: 25 } },
+    { month: tx('Kas 2021'), ret: -5.2, note: tx('Faiz indirimiyle kur fırladı'), alloc: { hisse: 42, altin: 18, doviz: 10, mevduat: 30 } },
+    { month: tx('Ara 2021'), ret: -4.6, note: tx('Kur şoku ve sert geri dönüş'), alloc: { hisse: 30, altin: 25, doviz: 20, mevduat: 25 } },
+    { month: tx('Şub 2022'), ret: -2.0, note: tx('Savaş haberleri'), alloc: { hisse: 28, altin: 27, doviz: 20, mevduat: 25 } },
+    { month: tx('Eyl 2021'), ret: -1.7, note: tx('Beklenmedik faiz indirimi'), alloc: { hisse: 45, altin: 15, doviz: 10, mevduat: 30 } },
+    { month: tx('Oca 2022'), ret: -0.9, note: tx('KKM sonrası belirsizlik'), alloc: { hisse: 32, altin: 24, doviz: 19, mevduat: 25 } },
   ],
 };
 
@@ -238,33 +239,33 @@ export function monthStory(w: WorstMonth): MonthStory {
       {
         key: 'Trend',
         stance: stocksHigh ? 'olumlu' : 'nötr',
-        text: stocksHigh ? 'Önceki aylardaki yükselişin süreceğini düşündü.' : 'Belirgin bir yön görmedi.',
+        text: stocksHigh ? tx('Önceki aylardaki yükselişin süreceğini düşündü.') : tx('Belirgin bir yön görmedi.'),
       },
       {
         key: 'Makro',
         stance: kur ? 'olumsuz' : 'nötr',
-        text: kur ? 'Kur ve faiz baskısının arttığını gördü.' : 'Ekonomide belirgin bir değişiklik görmedi.',
+        text: kur ? tx('Kur ve faiz baskısının arttığını gördü.') : tx('Ekonomide belirgin bir değişiklik görmedi.'),
       },
       {
         key: 'Haber',
         stance: 'olumsuz',
-        text: `Haberler kötüleşti: ${w.note.toLocaleLowerCase('tr-TR')}. Ama sinyal ay ortasında geldi.`,
+        text: tx('Haberler kötüleşti: {a}. Ama sinyal ay ortasında geldi.', { a: w.note.toLocaleLowerCase(YEREL) }),
       },
       {
         key: 'Risk',
         stance: stocksHigh ? 'olumsuz' : 'nötr',
-        text: stocksHigh ? 'Hisse payını azaltmayı önerdi, ama diğer ajanlar ağır bastı.' : 'Riski kabul edilebilir buldu.',
+        text: stocksHigh ? tx('Hisse payını azaltmayı önerdi, ama diğer ajanlar ağır bastı.') : tx('Riski kabul edilebilir buldu.'),
       },
     ],
     did: stocksHigh
-      ? `Hisse payını %${w.alloc.hisse} tuttu; korunma (altın + döviz) %${safe} kaldı.`
-      : `Hisse payı zaten düşüktü (%${w.alloc.hisse}); korunma (altın + döviz) %${safe} idi.`,
+      ? tx('Hisse payını %{a} tuttu; korunma (altın + döviz) %{b} kaldı.', { a: w.alloc.hisse, b: safe })
+      : tx('Hisse payı zaten düşüktü (%{a}); korunma (altın + döviz) %{b} idi.', { a: w.alloc.hisse, b: safe }),
     hindsight: {
-      text: cut > 0 ? `Hisseyi %20'ye indirip farkı altına koysaydı` : 'Bu ay daha iyisini yapmak zordu; dağılım zaten temkinliydi',
+      text: cut > 0 ? tx('Hisseyi %20\'ye indirip farkı altına koysaydı') : tx('Bu ay daha iyisini yapmak zordu; dağılım zaten temkinliydi'),
       ret: cut > 0 ? better : w.ret,
     },
     lesson: stocksHigh
-      ? 'Trend ajanı geçmiş yükselişe fazla güvendi. Haber ve Risk ajanlarının uyarısı daha erken dikkate alınabilirdi.'
-      : 'Kayıp, ani bir şoktan geldi. Model zaten temkinliydi; bu tür ayları tamamen önlemek mümkün değil.',
+      ? tx('Trend ajanı geçmiş yükselişe fazla güvendi. Haber ve Risk ajanlarının uyarısı daha erken dikkate alınabilirdi.')
+      : tx('Kayıp, ani bir şoktan geldi. Model zaten temkinliydi; bu tür ayları tamamen önlemek mümkün değil.'),
   };
 }

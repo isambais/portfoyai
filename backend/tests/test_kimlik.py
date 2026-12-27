@@ -99,11 +99,26 @@ def test_dogrulanmamis_hesap_giremez(istemci):
 @pytest.mark.parametrize('kimlik, kanal', [('isam@ornek.com', 'email'), ('+90 532 123 45 67', 'sms')])
 def test_giris_kod_token_ben(istemci, kimlik, kanal):                # FR-006, FR-007
     kayitli_ve_dogrulanmis(istemci)
+    if kanal == 'sms':
+        assert istemci.post(f'{API}/giris', json={'kimlik': kimlik, 'sifre': KULLANICI['sifre']}).status_code == 403
+        once = len(bildirim.GIDEN)
+        assert istemci.post(f'{API}/sifre-sifirla', json={'kimlik': kimlik}).status_code == 200
+        assert len(bildirim.GIDEN) == once
+        eposta = giris_yap(istemci)
+        baslik = {'Authorization': f"Bearer {eposta['erisim_token']}"}
+        assert istemci.post(f'{API}/telefon/kod').status_code == 401
+        assert istemci.post(f'{API}/telefon/kod', headers=baslik).status_code == 200
+        assert bildirim.GIDEN[-1]['kanal'] == 'sms'
+        kod = son_kod()
+        assert istemci.post(f'{API}/telefon/kod', headers=baslik).status_code == 429
+        assert istemci.post(f'{API}/telefon/dogrula', headers=baslik, json={'kod': kod}).status_code == 200
+        assert istemci.post(f'{API}/telefon/dogrula', headers=baslik, json={'kod': kod}).status_code == 409
     t = giris_yap(istemci, kimlik)
     assert bildirim.GIDEN[-1]['kanal'] == kanal                       # kod, girişte kullanılan kanala gitti
     r = istemci.get(f'{API}/ben', headers={'Authorization': f"Bearer {t['erisim_token']}"})
     assert r.status_code == 200
     assert r.json()['eposta'] == 'isam@ornek.com' and r.json()['telefon'] == '+905** *** ** 67'
+    assert r.json()['telefon_dogrulandi'] is (kanal == 'sms')
 
 
 def test_yanlis_bilgide_ayni_mesaj(istemci):                         # FR-009
@@ -139,3 +154,51 @@ def test_yenileme_rotasyonu_ve_cikis(istemci):                       # NFR-011
     assert istemci.post(f'{API}/yenile', json={'yenileme_token': t1['yenileme_token']}).status_code == 401
     assert istemci.post(f'{API}/cikis', json={'yenileme_token': t2['yenileme_token']}).status_code == 204
     assert istemci.post(f'{API}/yenile', json={'yenileme_token': t2['yenileme_token']}).status_code == 401
+
+
+# ── FR-011: şifre sıfırlama ───────────────────────────────────────────────────
+def test_sifre_sifirlama_akisi(istemci):                              # FR-011
+    kayitli_ve_dogrulanmis(istemci)
+    eski = giris_yap(istemci)
+    yok = istemci.post(f'{API}/sifre-sifirla', json={'kimlik': 'yok@ornek.com'})
+    var = istemci.post(f'{API}/sifre-sifirla', json={'kimlik': 'isam@ornek.com'})
+    assert yok.status_code == var.status_code == 200 and yok.json() == var.json()   # hesap varlığı sızmaz
+    assert bildirim.GIDEN[-1]['amac'] == 'reset'
+    assert istemci.post(f'{API}/sifre-sifirla/dogrula', json={'kimlik': 'isam@ornek.com', 'kod': '000000'}).status_code == 400
+    t = istemci.post(f'{API}/sifre-sifirla/dogrula', json={'kimlik': 'isam@ornek.com', 'kod': son_kod()})
+    assert t.status_code == 200
+    tok = t.json()['sifirlama_token']
+    assert istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': 'kisa'}).status_code == 422
+    assert istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': KULLANICI['sifre']}).status_code == 422
+    assert istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': 'YeniSifre2027'}).status_code == 200
+    assert istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': 'Baska2028x'}).status_code == 400  # tek kullanım
+    assert istemci.post(f'{API}/giris', json={'kimlik': 'isam@ornek.com', 'sifre': KULLANICI['sifre']}).status_code == 401
+    sorgu("UPDATE verification_codes SET sent_at = sent_at - interval '2 minutes'")   # 60 sn kod bekleme (FR-008)
+    assert istemci.post(f'{API}/giris', json={'kimlik': 'isam@ornek.com', 'sifre': 'YeniSifre2027'}).status_code == 200
+    assert istemci.post(f'{API}/yenile', json={'yenileme_token': eski['yenileme_token']}).status_code == 401  # eski oturum kapandı
+
+
+def test_sifirlama_kilidi_acar(istemci):                               # FR-009 + FR-011
+    kayitli_ve_dogrulanmis(istemci)
+    for _ in range(5):
+        istemci.post(f'{API}/giris', json={'kimlik': 'isam@ornek.com', 'sifre': 'Yanlis1234'})
+    istemci.post(f'{API}/sifre-sifirla', json={'kimlik': '0532 123 45 67'})
+    assert bildirim.GIDEN[-1]['kanal'] == 'sms'
+    tok = istemci.post(f'{API}/sifre-sifirla/dogrula', json={'kimlik': '0532 123 45 67', 'kod': son_kod()}).json()['sifirlama_token']
+    istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': 'YeniSifre2027'}).raise_for_status()
+    assert istemci.post(f'{API}/giris', json={'kimlik': 'isam@ornek.com', 'sifre': 'YeniSifre2027'}).status_code == 200
+
+
+def test_pin_anahtari_sifre_degisince_degisir(istemci):               # FR-138
+    kayitli_ve_dogrulanmis(istemci)
+    b = lambda t: istemci.get(f'{API}/ben', headers={'Authorization': f"Bearer {t['erisim_token']}"}).json()['pin_anahtari']
+    a1 = b(giris_yap(istemci))
+    sorgu("UPDATE verification_codes SET sent_at = sent_at - interval '2 minutes'")
+    assert b(giris_yap(istemci)) == a1                                 # aynı hesap, aynı şifre → aynı anahtar
+    istemci.post(f'{API}/sifre-sifirla', json={'kimlik': 'isam@ornek.com'})
+    tok = istemci.post(f'{API}/sifre-sifirla/dogrula', json={'kimlik': 'isam@ornek.com', 'kod': son_kod()}).json()['sifirlama_token']
+    istemci.post(f'{API}/sifre-sifirla/yeni', json={'sifirlama_token': tok, 'yeni_sifre': 'YeniSifre2027'}).raise_for_status()
+    sorgu("UPDATE verification_codes SET sent_at = sent_at - interval '2 minutes'")
+    assert istemci.post(f'{API}/giris', json={'kimlik': 'isam@ornek.com', 'sifre': 'YeniSifre2027'}).status_code == 200
+    t = istemci.post(f'{API}/giris/dogrula', json={'kimlik': 'isam@ornek.com', 'kod': son_kod()}).json()
+    assert b(t) != a1                                                  # şifre değişti → yeni PIN istenir

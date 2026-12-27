@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { mockAnnualInflation, mockKeepOptions, type KeepOptionKey } from '@/data/mock';
 
 // Her açılışta aynı "rastgele" sayılar (grafik değişmesin)

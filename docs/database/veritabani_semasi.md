@@ -2,7 +2,7 @@
 
 > **Proje:** PortföyAI · **Sürüm:** 1.0 · **Hafta:** 2 · **VTYS:** PostgreSQL 16 · **İlgili:** [schema.sql](schema.sql) · [schema_test.sql](schema_test.sql) · [sistem_mimarisi.md](../diagrams/sistem_mimarisi.md) · [fonksiyonel_isterler.md](../requirements/fonksiyonel_isterler.md) · [fonksiyonel_olmayan_isterler.md](../requirements/fonksiyonel_olmayan_isterler.md)
 
-Bu doküman PortföyAI'nin ilişkisel veritabanını anlatır: **47 tablo**, **347 kolon**, 7 bölüm. Çalıştırılabilir tanım [schema.sql](schema.sql) dosyasındadır. Şema PostgreSQL 16 üzerinde kurulup aşağıdaki kurallar ([§ 10](#10-kurallar-ve-testleri)) örnek veriyle test edilmiştir.
+Bu doküman PortföyAI'nin ilişkisel veritabanını anlatır: **48 tablo**, **360 kolon**, 7 bölüm (v1.2: `orders` eklendi). Çalıştırılabilir tanım [schema.sql](schema.sql) dosyasındadır. Şema PostgreSQL 16 üzerinde kurulup aşağıdaki kurallar ([§ 10](#10-kurallar-ve-testleri)) örnek veriyle test edilmiştir.
 
 ## İçindekiler
 1. [Veri nerede tutulur?](#1-veri-nerede-tutulur)
@@ -892,6 +892,9 @@ erDiagram
     recommendations |o--o{ rebalances : "recommendation_id"
     rebalances ||--o{ trades : "rebalance_id"
     assets ||--o{ trades : "asset_id"
+    portfolios ||--o{ orders : "portfolio_id"
+    assets ||--o{ orders : "asset_id"
+    rebalances |o--o| orders : "rebalance_id"
     recommendations ||--o{ recommendation_outcomes : "recommendation_id"
     users ||--o{ scenarios : "user_id"
     portfolios |o--o{ scenarios : "portfolio_id"
@@ -934,6 +937,15 @@ erDiagram
         numeric quantity
         numeric price_try
         numeric commission_try
+    }
+    orders {
+        uuid id PK
+        uuid portfolio_id FK
+        smallint asset_id FK
+        text side
+        numeric amount_try
+        numeric quantity
+        text status
     }
     recommendation_outcomes {
         uuid recommendation_id PK,FK
@@ -1072,6 +1084,26 @@ Bir uygulamanın içindeki tek tek al / sat emirleri.
 | `commission_try` | numeric(12,2) | zorunlu · varsayılan `0` | Komisyon (NFR-029) |
 | `slippage_try` | numeric(12,2) | zorunlu · varsayılan `0` | Kayma (NFR-029) |
 | `tax_try` | numeric(12,2) | zorunlu · varsayılan `0` | Stopaj / BSMV |
+
+#### `orders`
+Serbest al / sat emirleri (v1.2). Emir verildiği gün `pending` bekler; verildiği günden **sonraki** ilk gerçek fiyatlı işlem gününün kapanışında gerçekleşir, o anda bir `rebalances` (`kind = manual`) ve bir `trades` satırı oluşur.  
+**İsterler:** FR-035, FR-129
+
+| Kolon | Tip | Anahtar / Kısıt | Açıklama |
+|---|---|---|---|
+| `id` | uuid | PK · zorunlu · varsayılan `gen_random_uuid()` | Birincil anahtar |
+| `portfolio_id` | uuid | FK → `portfolios` · zorunlu | Sanal portföy |
+| `asset_id` | smallint | FK → `assets` · zorunlu | Varlık (portföy evreninde olmalı) |
+| `side` | text | zorunlu · `buy,sell` | Al / sat |
+| `amount_try` | numeric(14,2) | `amount_try > 0` · alışta zorunlu | Alışta harcanacak TL (maliyet dahil) |
+| `quantity` | numeric(20,6) | `quantity > 0` · satışta zorunlu | Satışta satılacak miktar |
+| `status` | text | zorunlu · varsayılan `pending` · `pending,executed,cancelled,rejected` | Durum |
+| `order_date` | date | zorunlu | Verildiği gün (İstanbul saati) |
+| `created_at` | timestamptz | zorunlu · varsayılan `now()` | Verilme zamanı |
+| `executed_on` | date | | Gerçekleştiği işlem günü (t+1) |
+| `rebalance_id` | uuid | FK → `rebalances` · `executed` ise zorunlu | Oluşan işlem kaydı |
+| `reject_reason` | text | | Reddedildiyse nedeni |
+| `closed_at` | timestamptz | | Gerçekleşme / iptal / ret zamanı |
 
 #### `recommendation_outcomes`
 1 hafta / 1 ay sonra önerinin sonucu: uygulasaydın ne olurdu?  
@@ -1554,7 +1586,7 @@ Aşağıdaki kurallar veritabanı seviyesinde uygulanır. Her biri PostgreSQL 16
 | FR-032 | `portfolios`, `cash_movements` |
 | FR-033 | `rebalances` |
 | FR-034 | `rebalances` |
-| FR-035 | `rebalances`, `trades` |
+| FR-035 | `rebalances`, `trades`, `orders` |
 | FR-036 | `rebalances`, `trades` |
 | FR-037 | `assets`, `portfolios`, `holdings` |
 | FR-038 | `prices_daily`, `holdings` |
@@ -1639,7 +1671,7 @@ Aşağıdaki kurallar veritabanı seviyesinde uygulanır. Her biri PostgreSQL 16
 | FR-126 | `audit_log` |
 | FR-127 | `rebalances` |
 | FR-128 | `rebalances` |
-| FR-129 | `rebalances` |
+| FR-129 | `rebalances`, `orders` |
 | FR-130 | `recommendations`, `recommendation_outcomes` |
 | FR-131 | `recommendations` |
 | FR-132 | `assistant_messages` |
@@ -1670,6 +1702,8 @@ psql -d portfoyai -v ON_ERROR_STOP=1 -f docs/database/schema.sql
 ```
 
 Şema tek bir transaction içinde kurulur; bir hata olursa hiçbir tablo oluşmaz.
+
+**Var olan veritabanını güncellemek** (ör. v1.1 → v1.2): `backend/` klasöründe `python -m app.sema_guncelle`. Göç dosyaları [gocler/](gocler/) klasöründedir; her biri yalnız bir kez uygulanır.
 
 Kuralları ([§ 10](#10-kurallar-ve-testleri)) kendin denemek için boş bir test veritabanında:
 

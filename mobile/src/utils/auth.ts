@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // UC-01–04: giriş / kayıt / doğrulama / şifre sıfırlama için SAHTE kurallar ve durum.
 // Gerçekte bunların hepsi sunucuda kontrol edilir. Ekranlar aynı kalır, sadece bu dosya API'ye bağlanır.
 
@@ -19,8 +20,8 @@ export const LOCK_MIN = 15; //          …15 dakika kilit
 export const KVKK_CURRENT: string = 'v1.3';
 export const KVKK_USER: string = 'v1.2'; //    demo kullanıcı eski sürümü onaylamış → yeniden onay ekranı çıkar
 export const KVKK_CHANGES = [
-  'Haber verisini işleme amacı daha açık yazıldı.',
-  'Verilerin saklanma süresi 30 gün olarak netleştirildi.',
+  t('Haber verisini işleme amacı daha açık yazıldı.'),
+  t('Verilerin saklanma süresi 30 gün olarak netleştirildi.'),
 ];
 
 // ── Doğrulama kuralları ────────────────────────────────────────────────
@@ -31,9 +32,9 @@ export const phoneOk = (s: string) => /^5\d{9}$/.test(digits(s));
 // FR-002: şifre kuralları — eksik olan kural kullanıcıya gösterilir
 export function passwordRules(p: string) {
   return [
-    { label: 'En az 8 karakter', ok: p.length >= 8 },
-    { label: 'En az bir harf', ok: /[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(p) },
-    { label: 'En az bir rakam', ok: /\d/.test(p) },
+    { label: t('En az 8 karakter'), ok: p.length >= 8 },
+    { label: t('En az bir harf'), ok: /[a-zA-ZçğıöşüÇĞİÖŞÜ]/.test(p) },
+    { label: t('En az bir rakam'), ok: /\d/.test(p) },
   ];
 }
 export const passwordOk = (p: string) => passwordRules(p).every((r) => r.ok);
@@ -82,8 +83,8 @@ export const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60)
 
 // KVKK aydınlatma metninin kısa hali (tam metin hukuk danışmanıyla yazılacak)
 export const KVKK_TEXT = [
-  { h: 'Hangi verileri topluyoruz?', b: 'Sadece adın, e-postan, telefonun ve şifren (şifrelenmiş olarak). TC kimlik, adres ya da banka bilgisi istemiyoruz.' },
-  { h: 'Ne için kullanıyoruz?', b: 'Hesabını açmak, giriş güvenliği (doğrulama kodu) ve sana bildirim göndermek için.' },
-  { h: 'Kimlerle paylaşıyoruz?', b: 'Kod göndermek için e-posta ve SMS servisleriyle. AI asistana adın, e-postan ve telefonun asla gönderilmez.' },
-  { h: 'Haklarım neler?', b: 'Verilerini istediğin an indirebilir ya da hesabını silebilirsin. Silinen veriler yedekler dahil 30 gün içinde tamamen yok edilir.' },
+  { h: 'Hangi verileri topluyoruz?', b: t('Sadece adın, e-postan, telefonun ve şifren (şifrelenmiş olarak). TC kimlik, adres ya da banka bilgisi istemiyoruz.') },
+  { h: t('Ne için kullanıyoruz?'), b: t('Hesabını açmak, giriş güvenliği (doğrulama kodu) ve sana bildirim göndermek için.') },
+  { h: t('Kimlerle paylaşıyoruz?'), b: t('Kod göndermek için e-posta ve SMS servisleriyle. AI asistana adın, e-postan ve telefonun asla gönderilmez.') },
+  { h: t('Haklarım neler?'), b: t('Verilerini istediğin an indirebilir ya da hesabını silebilirsin. Silinen veriler yedekler dahil 30 gün içinde tamamen yok edilir.') },
 ];

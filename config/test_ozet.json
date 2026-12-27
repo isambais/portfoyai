@@ -1,0 +1,66 @@
+{
+  "donem": [
+    "2023-01-02",
+    "2025-12-31"
+  ],
+  "gun": 749,
+  "hedef1": {
+    "aday": "T2 SAC-TKAN",
+    "sharpe": -0.1295643243590065,
+    "sharpe_1n": 0.1737297883980019,
+    "max_dusus": -0.2744162896670433,
+    "max_dusus_xu100": -0.31959255705345047,
+    "kosul_sharpe": false,
+    "kosul_dusus": false,
+    "gecti": false
+  },
+  "hedef2": {
+    "a": "T2 SAC-TKAN",
+    "b": "PPO basit (SSL yok)",
+    "sharpe_a": -0.1295643243590065,
+    "sharpe_b": -0.28203940079034867,
+    "iyilesme": 0.5406162259743386,
+    "p": 0.0888,
+    "aralik90": [
+      0.12256483550562788,
+      4.553486592801057
+    ],
+    "gecti": false
+  },
+  "ikincil_ssl_mlp": {
+    "a": "PPO MLP + SSL",
+    "b": "PPO basit (SSL yok)",
+    "sharpe_a": -0.2588038550108832,
+    "sharpe_b": -0.28203940079034867,
+    "iyilesme": 0.08238404178406755,
+    "p": 0.6742,
+    "aralik90": [
+      -0.16130358441762924,
+      1.1777113090181195
+    ],
+    "gecti": false
+  },
+  "usd_sharpe": {
+    "1/N": 0.1737297883980019,
+    "Markowitz maks-Sharpe": 0.5772850135882318,
+    "Markowitz min-varyans": 0.6235900941216829,
+    "PPO MLP + SSL": -0.2588038550108832,
+    "PPO basit (SSL yok)": -0.28203940079034867,
+    "T1 PPO-TKAN": -0.620914063450906,
+    "T2 SAC-TKAN": -0.1295643243590065,
+    "T3 TD3-TKAN": -0.4261147722330419,
+    "XU100 al-tut": -0.013072902167035267
+  },
+  "usd_max_dusus": {
+    "1/N": -0.22099734972919338,
+    "Markowitz maks-Sharpe": -0.1772910055931457,
+    "Markowitz min-varyans": -0.07162740842001702,
+    "PPO MLP + SSL": -0.31071582815133647,
+    "PPO basit (SSL yok)": -0.3253367923972367,
+    "T1 PPO-TKAN": -0.4567173979031901,
+    "T2 SAC-TKAN": -0.27441628966704323,
+    "T3 TD3-TKAN": -0.3751969448069813,
+    "XU100 al-tut": -0.31959255705345047
+  },
+  "not_": "Test seti bu defterde bir kez okundu; model/ayar değişikliği yapılmadı."
+}

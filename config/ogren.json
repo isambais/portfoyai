@@ -1,0 +1,262 @@
+{
+ "kartlar": [
+  {
+   "id": "enflasyon",
+   "baslik": "Enflasyon paranı nasıl eritir?",
+   "dk": 1,
+   "metin": "Fiyatlar yükseldikçe aynı parayla daha az şey alırsın. Paran artmasa bile alım gücü düşer.",
+   "ornek": "Yıllık enflasyon %33 ise bugün ₺100'e aldığın sepet bir yıl sonra ₺133 olur. Kenarda duran ₺100 o sepetin dörtte üçüne yeter.",
+   "uygulamada": {
+    "ad": "Kime göre iyiyim?",
+    "yol": "/portfoy",
+    "not_": "Portföy › Kime göre iyiyim? satırında \"Enflasyon kadar\" ile karşılaştır."
+   }
+  },
+  {
+   "id": "reel",
+   "baslik": "Reel getiri: gerçek kazancın",
+   "dk": 1,
+   "metin": "Kazancından enflasyonu çıkarınca kalan kısım gerçek kazancındır. Asıl bakman gereken bu rakam.",
+   "ornek": "Portföyün bir yılda %40 kazandı, enflasyon %33. Reel getirin yaklaşık %5: (1,40 ÷ 1,33) − 1.",
+   "uygulamada": {
+    "ad": "Nasıl gidiyor?",
+    "yol": "/portfoy",
+    "not_": "Portföy › Nasıl gidiyor? kartının altında \"Enflasyonu çıkarınca\" yazar."
+   }
+  },
+  {
+   "id": "cesitlendirme",
+   "baslik": "Çeşitlendirme ve %40 sınırı",
+   "dk": 1,
+   "metin": "Her şey aynı anda düşmez. Paranı farklı yatırımlara bölersen biri düşerken diğeri dengeleyebilir. PortföyAI tek bir yatırıma %40'tan fazla pay vermez.",
+   "ornek": "2018 kur krizinde hisseler düşerken dolar ve altın yükseldi. Paranın tamamı hissedeyse kayıp büyük olurdu.",
+   "uygulamada": {
+    "ad": "Durumun",
+    "yol": "/portfoy",
+    "not_": "Portföy › Durumun kartı tek bir yatırım çok ağırlaşınca uyarır."
+   }
+  },
+  {
+   "id": "dalgalanma",
+   "baslik": "Dalgalanma ve en büyük düşüş",
+   "dk": 1,
+   "metin": "Dalgalanma, değerin ne kadar inip çıktığıdır. En büyük düşüş ise en yüksek noktadan yaşanan en büyük kayıptır. İkisi de \"ne kadar sarsılırım?\" sorusunun cevabıdır.",
+   "ornek": "₺100.000 olan portföy ₺85.000'e indiyse ve sonra toparlandıysa en büyük düşüş %15'tir.",
+   "uygulamada": {
+    "ad": "Riskin",
+    "yol": "/portfoy",
+    "not_": "Portföy › Riskin kutularında görürsün; kutuya dokununca açıklaması çıkar."
+   }
+  },
+  {
+   "id": "riske_degdi",
+   "baslik": "Riske değdi mi?",
+   "dk": 1,
+   "metin": "İki portföy aynı kazancı getirmiş olabilir; biri çok daha sarsıntılıysa diğeri daha iyidir. \"Riske değdi mi?\" ölçüsü, aldığın her birim riske karşılık faizin üstünde ne kazandığını gösterir. 1'in üstü iyi sayılır.",
+   "ornek": "A ve B ikisi de %30 kazandırdı. A yolda %5, B %25 düştü. Riske göre A çok daha iyi.",
+   "uygulamada": {
+    "ad": "Riskin",
+    "yol": "/portfoy",
+    "not_": "Portföy › Riskin › \"Riske değdi mi?\" kutusu."
+   }
+  },
+  {
+   "id": "duzenli",
+   "baslik": "Düzenli yatırım neden işe yarar?",
+   "dk": 1,
+   "metin": "Her ay aynı tutarla alırsan fiyat düşükken daha çok, yüksekken daha az alırsın. Böylece ortalama maliyetin, ortalama fiyatın altına iner ve \"doğru zamanı\" bekleme derdi kalmaz.",
+   "ornek": "Her ay ₺1.000: fiyat 100 → 10 adet, 80 → 12,5 adet, 125 → 8 adet. ₺3.000'e 30,5 adet aldın; ortalama maliyetin ≈ ₺98, ortalama fiyat ise ≈ ₺102.",
+   "uygulamada": {
+    "ad": "Düzenli yatırım",
+    "yol": "/talimat",
+    "not_": "Ana sayfa › + › Düzenli yatırım ile talimat kur."
+   }
+  },
+  {
+   "id": "sartli",
+   "baslik": "Şartlı emir: fiyatı beklemek",
+   "dk": 1,
+   "metin": "Bir yatırımı daha ucuza almak ya da daha pahalıya satmak istiyorsan sürekli ekrana bakmana gerek yok. Eşiği yazarsın; kapanış fiyatı oraya gelince emir kendiliğinden verilir.",
+   "ornek": "THYAO ₺300. \"₺270'e düşerse ₺5.000'lik al\" dersin. Kapanış ₺268 olduğu gün emir verilir, ertesi iş günü kapanışında gerçekleşir.",
+   "uygulamada": {
+    "ad": "Şartlı emir",
+    "yol": "/emir-kurali?tur=limit",
+    "not_": "Ana sayfa › + › Şartlı emir."
+   }
+  },
+  {
+   "id": "koruma",
+   "baslik": "Zarar durdur ve kâr al",
+   "dk": 1,
+   "metin": "Zarar durdur, düşüş belli bir yeri geçince satarak kaybı sınırlar. Kâr al, hedefine ulaşınca kazancı cebe koyar. İkisi de kararı önceden, sakin kafayla vermeni sağlar.",
+   "ornek": "₺100'den aldın. %10 zarar durdur → ₺90'a inerse satılır. %20 kâr al → ₺120'yi geçerse satılır.",
+   "uygulamada": {
+    "ad": "Zarar durdur · Kâr al",
+    "yol": "/emir-kurali?tur=koruma",
+    "not_": "Ana sayfa › + › Zarar durdur · Kâr al."
+   }
+  },
+  {
+   "id": "temettu",
+   "baslik": "Temettü ve yeniden yatırmak",
+   "dk": 1,
+   "metin": "Bazı şirketler kârının bir kısmını hissedarlarına nakit dağıtır; buna temettü denir. Temettüyü aynı hisseye yeniden yatırırsan adedin artar, bir sonraki temettü daha fazla adede gelir.",
+   "ornek": "100 adet × hisse başı ₺2 = ₺200 temettü. Hisse ₺50 ise yeniden yatırınca 4 adet daha alırsın; gelecek yıl 104 adet üzerinden temettü alırsın.",
+   "uygulamada": {
+    "ad": "Temettüyü yeniden yatır",
+    "yol": "/temettu",
+    "not_": "Ana sayfa › + › Temettüyü yeniden yatır."
+   }
+  },
+  {
+   "id": "masraf",
+   "baslik": "Masraflar kazancı nasıl yer?",
+   "dk": 1,
+   "metin": "Her al-satta komisyon ve fiyat kayması ödersin. Tek seferde küçük görünür ama sık işlem yaparsan birikir. Az ve düşünerek işlem yapmak da bir getiridir.",
+   "ornek": "İşlem başı %0,25 masraf. Ayda 4 kez ₺10.000'lik işlem yaparsan yılda ≈ ₺1.200 ödersin.",
+   "uygulamada": {
+    "ad": "Masraflarım",
+    "yol": "/portfoy",
+    "not_": "Portföy › Masraflarım şimdiye kadar ödediğin toplamı gösterir."
+   }
+  },
+  {
+   "id": "faiz",
+   "baslik": "Faiz kararı piyasayı neden oynatır?",
+   "dk": 1,
+   "metin": "Merkez Bankası faizi yükseltirse mevduat cazipleşir, borçlanma pahalanır; hisseler ve kur genelde etkilenir. Bu yüzden faiz kararı ve enflasyon açıklaması günleri piyasada hareketli geçer.",
+   "ornek": "Beklenenden yüksek faiz kararı çıkan günlerde TL çoğu zaman değer kazanır, borsa ise baskı görebilir.",
+   "uygulamada": {
+    "ad": "Piyasa takvimi",
+    "yol": "/takvim",
+    "not_": "Ana sayfa › + › Piyasa takvimi: faiz kararı ve enflasyon günleri."
+   }
+  },
+  {
+   "id": "kiyas",
+   "baslik": "Kendini neyle kıyaslamalısın?",
+   "dk": 1,
+   "metin": "\"Kazandım\" demek yetmez; aynı parayı dolara, altına ya da BIST 100'e koysaydın ne olurdu? Kıyas yapmak, seçimlerinin gerçekten işe yarayıp yaramadığını gösterir.",
+   "ornek": "Portföyün %20 kazandı, aynı dönemde gram altın %35. Kazandın ama altının gerisinde kaldın.",
+   "uygulamada": {
+    "ad": "Kime göre iyiyim?",
+    "yol": "/portfoy",
+    "not_": "Portföy › Kime göre iyiyim?"
+   }
+  },
+  {
+   "id": "oneri",
+   "baslik": "AI önerisi nasıl hazırlanır?",
+   "dk": 1,
+   "metin": "Klasik model son bir yılın fiyatlarından riski dengeli bir dağılım hesaplar; risk profiline göre ayarlanır. Yapay zekâ modeli denemededir. Karar her zaman senindir: uygular, düzenler ya da reddedersin.",
+   "ornek": "Öneri \"Altın %20 → %30\" diyorsa, nedeni \"Neden bu dağılım?\" bölümünde yazar; beğenmezsen payları kendin düzenleyebilirsin.",
+   "uygulamada": {
+    "ad": "AI önerisi",
+    "yol": "/ai",
+    "not_": "AI sekmesi › Bugünün önerisi."
+   }
+  },
+  {
+   "id": "t1",
+   "baslik": "Emrin ne zaman gerçekleşir?",
+   "dk": 1,
+   "metin": "PortföyAI'da emirler bir sonraki iş günü kapanış fiyatıyla gerçekleşir. Bu yüzden ekranda gördüğün fiyat tahminidir; gerçekleşen fiyat biraz farklı olabilir.",
+   "ornek": "Cuma akşamı verdiğin alış emri pazartesi kapanış fiyatıyla gerçekleşir.",
+   "uygulamada": {
+    "ad": "Al / Sat",
+    "yol": "/al-sat",
+    "not_": "Portföy › Varlıkların › Al / Sat."
+   }
+  }
+ ],
+ "sozluk": [
+  {
+   "terim": "BIST 100",
+   "anlam": "Borsa İstanbul'un en büyük 100 şirketinin endeksi; borsanın genel gidişini gösterir."
+  },
+  {
+   "terim": "Çeşitlendirme",
+   "anlam": "Paranı birbirinden farklı hareket eden yatırımlara bölmek."
+  },
+  {
+   "terim": "Dalgalanma (oynaklık)",
+   "anlam": "Fiyatın ne kadar inip çıktığı; yüksekse daha sarsıntılıdır."
+  },
+  {
+   "terim": "En büyük düşüş",
+   "anlam": "En yüksek noktadan sonra yaşanan en büyük kayıp."
+  },
+  {
+   "terim": "Enflasyon (TÜFE)",
+   "anlam": "Fiyatların genel artışı; TÜİK her ay açıklar."
+  },
+  {
+   "terim": "Gram altın",
+   "anlam": "1 gram altının TL fiyatı."
+  },
+  {
+   "terim": "Hak kullanım tarihi",
+   "anlam": "Temettü almak için hisseyi bu günden önce elinde tutman gerekir."
+  },
+  {
+   "terim": "Kapanış fiyatı",
+   "anlam": "Bir yatırımın gün sonundaki son fiyatı; PortföyAI emirleri buna göre gerçekleşir."
+  },
+  {
+   "terim": "Kayma",
+   "anlam": "Emrin, beklediğin fiyattan biraz farklı gerçekleşmesinden doğan küçük maliyet."
+  },
+  {
+   "terim": "Komisyon",
+   "anlam": "Her al-satta aracı kuruma ödenen ücret."
+  },
+  {
+   "terim": "Kâr al",
+   "anlam": "Fiyat hedefe ulaşınca kendiliğinden satış."
+  },
+  {
+   "terim": "Ortalama maliyet",
+   "anlam": "Elindeki adetlere ödediğin toplam paranın adede bölümü."
+  },
+  {
+   "terim": "Politika faizi",
+   "anlam": "Merkez Bankası'nın belirlediği temel faiz oranı; PPK toplantılarında açıklanır."
+  },
+  {
+   "terim": "Reel getiri",
+   "anlam": "Enflasyon çıkarıldıktan sonra kalan gerçek kazanç."
+  },
+  {
+   "terim": "Riske değdi mi? (Sharpe)",
+   "anlam": "Alınan riske göre faizin üstünde ne kazanıldığını gösteren ölçü."
+  },
+  {
+   "terim": "Şartlı (limit) emir",
+   "anlam": "Fiyat belirlediğin eşiğe gelince verilen alış ya da satış emri."
+  },
+  {
+   "terim": "Spread",
+   "anlam": "Alış ve satış fiyatı arasındaki fark."
+  },
+  {
+   "terim": "Stopaj",
+   "anlam": "Kazancından kaynağında kesilen vergi."
+  },
+  {
+   "terim": "Temettü",
+   "anlam": "Şirketin kârından hissedarlara dağıttığı nakit."
+  },
+  {
+   "terim": "Temettü verimi",
+   "anlam": "Yıllık temettünün hisse fiyatına oranı."
+  },
+  {
+   "terim": "Yoğunlaşma",
+   "anlam": "Paranın büyük kısmının tek bir yatırımda ya da sektörde olması."
+  },
+  {
+   "terim": "Zarar durdur",
+   "anlam": "Fiyat belli bir yerin altına inince kaybı sınırlamak için kendiliğinden satış."
+  }
+ ]
+}

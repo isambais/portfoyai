@@ -21,13 +21,16 @@ class PortfoyOrtami(gym.Env):
         V = self.nakit + self.H.sum()
         w = self.H / V
         o = np.concatenate([self.X[self.i], self.M[self.i][:, None], w[:, None]], axis=1)
-        return o.ravel().astype(np.float32)
+        return np.nan_to_num(o.ravel().astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)   # İP9: eksik öznitelik → 0
 
     def agirlik(self, a):
         m = self.M[self.i]
         if not m.any():
             return None                                    # evren boş → işlem yok
-        z = np.where(m, np.asarray(a) * self.sicaklik, -np.inf)
+        # İP9: bozuk eylem → nötr; eylem uzayı [-1, 1] dışına taşan değer kırpılır (aşırı değer softmax'ı tek varlığa yığıp
+        # %40 sınırını delmesin). Eğitilmiş ajanların eylemleri zaten bu aralıkta: sonuçları değişmez.
+        a = np.clip(np.nan_to_num(np.asarray(a, dtype=float), nan=0.0, posinf=0.0, neginf=0.0), -1.0, 1.0)
+        z = np.where(m, a * self.sicaklik, -np.inf)
         w = np.exp(z - z.max())
         return sinirla(w / w.sum())
 
@@ -47,7 +50,8 @@ class PortfoyOrtami(gym.Env):
         V0 = self.nakit + self.H.sum()
         self.i += 1
         i = self.i
-        oran = np.where((self.P[i - 1] > 0) & (self.P[i] > 0), self.P[i] / self.P[i - 1], 1.0)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            oran = np.where((self.P[i - 1] > 0) & (self.P[i] > 0), self.P[i] / self.P[i - 1], 1.0)
         self.H = self.H * np.nan_to_num(oran, nan=1.0)
         V = self.nakit + self.H.sum()
         devir = 0.0

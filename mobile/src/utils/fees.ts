@@ -1,4 +1,5 @@
 // UC-33 · FR-084: brüt kazançtan net kazanca — her masraf kalemi ayrı.
+import { t } from '@/i18n';
 import { type AssetType, RATES } from '@/config/rates';
 
 export type FeeInput = {
@@ -34,10 +35,10 @@ export function calcFees(i: FeeInput) {
   const stopaj = Math.max(0, beforeTax) * r.stopaj;
 
   const items: FeeItem[] = [
-    { key: 'commission' as const, label: 'Komisyon', why: `Aracı kurumun her alım ve satımda aldığı ücret (%${pct(r.commission)})`, tl: commission },
-    { key: 'spread' as const, label: 'Alış-satış farkı', why: `Alırken pahalı, satarken ucuz fiyat (%${pct(r.spread)} her turda)`, tl: spread },
-    { key: 'fundFee' as const, label: 'Yönetim ücreti', why: `Fonu yöneten şirketin yıllık ücreti (%${pct(r.fundFee)})`, tl: fundFee },
-    { key: 'stopaj' as const, label: 'Stopaj (vergi)', why: `Kazançtan devletin kestiği vergi (%${pct(r.stopaj)})`, tl: stopaj },
+    { key: 'commission' as const, label: t('Komisyon'), why: t('Aracı kurumun her alım ve satımda aldığı ücret (%{a})', { a: pct(r.commission) }), tl: commission },
+    { key: 'spread' as const, label: t('Alış-satış farkı'), why: t('Alırken pahalı, satarken ucuz fiyat (%{a} her turda)', { a: pct(r.spread) }), tl: spread },
+    { key: 'fundFee' as const, label: t('Yönetim ücreti'), why: t('Fonu yöneten şirketin yıllık ücreti (%{a})', { a: pct(r.fundFee) }), tl: fundFee },
+    { key: 'stopaj' as const, label: 'Stopaj (vergi)', why: t('Kazançtan devletin kestiği vergi (%{a})', { a: pct(r.stopaj) }), tl: stopaj },
   ].filter((x) => x.tl > 0.005);
 
   const totalCost = items.reduce((s, x) => s + x.tl, 0);
